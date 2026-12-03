@@ -72,7 +72,10 @@
 8. STAND TEST power: only during a run (standCut clear) and only with the grip RELEASED
    armed, not spinning (cut), grip released: 0.85 V (must idle)
    SPIN, grip released: 1.82 V (expect 1.82)
-   rider twists to 2.5 V: test off, out 0.85 V
+   one 10 ms noise spike to 2.5 V: test still on, out 1.82 V
+   one 0.00 V glitch: test still on
+   two spikes in a row: test still on
+   rider twists to 2.5 V (40 ms): test off, out 0.85 V
    after release + twist: 2.02 V (normal throttle)
    loop() never cuts (stalled): power lasted 800 ms, standCut now 1
    front lifts 6 deg: test off, out 0.85 V
@@ -196,7 +199,7 @@ G9. Target unreachable (very weak push / uphill) -> cut at 14 s, throttle never 
    cut after 14.1 s of spin, max throttle 28.0% (target 1000 not reached in 14.0 s)
 G10. Relay drops mid-spin -> stop
 G11. STAND x8 with a wheel in the air (fast, light): all 8 runs complete, no stray throttle between runs
-   finished 1 in 127 s, stray throttle ticks 0 (AUTO TEST: STAND AVG FROM 1000 RPM: COAST 0.7s (x3) | RAMP 2.6s 0.0A (x1) | DIP 0.9s)
+   finished 1 in 128 s, stray throttle ticks 0 (AUTO TEST: STAND AVG FROM 1000 RPM: COAST 0.7s (x3) | RAMP 2.6s 0.0A (x1) | DIP 0.9s)
 
 ALL CHECKS PASSED
 P1. Normal pop: rider pins it, rolls off at 20 deg, front coasts up to ~27 deg, lands

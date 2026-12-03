@@ -23,15 +23,22 @@ void readThrottleAndDriveDAC(float relativePitch) {
         if (!isfinite(relativePitch) || relativePitch > STAND_FRONT_UP_DEG) why = "front lifted";
         else if (millis() - standTestStartMs > STAND_MAX_MS) why = "10 min limit";
         else if (throttleBypass) why = "bypass";
-        standGripPos = pos;
+        // Grip check = the SMALLEST of the last 3 valid readings (30 ms). Rides 36-38: single noisy ADC
+        // samples while the motor ran ended the test as "rider twisted" with the grip at rest (and readings
+        // of 0.00 V showed up too). One spike can no longer end it; a real twist still does within ~30 ms.
+        static float gripPosH[3] = { 0, 0, 0 }, gripVH[3] = { 0, 0, 0 }; static uint8_t gripI = 0;
+        if (throttleVoltage >= GRIP_MIN_VALID_V) { gripPosH[gripI] = pos; gripVH[gripI] = throttleVoltage; gripI = (gripI + 1) % 3; }
+        float gripPos = fminf(gripPosH[0], fminf(gripPosH[1], gripPosH[2]));
+        standGripPos = gripPos;                                  // the AUTO TEST sequencer checks the same filtered value
         if (why) { eventLog("STAND TEST: OFF (%s) - idle until the grip is released", why); standCut = true; standTestPct = 0; guardLatch = true; standTestOffMsg = true; finalOutputVoltage = dacIdleVolts(); }
         else {
             static uint32_t onSince = 0;
-            if (!standCut && pos >= STAND_HANDS_OFF) {          // rider twisted the throttle during a run: test over, idle until released
+            if (!standCut && gripPos >= STAND_HANDS_OFF) {      // rider twisted the throttle during a run: test over, idle until released
                 standCut = true; standTestPct = 0; guardLatch = true; standTestOffMsg = true;
-                eventLog("STAND TEST: OFF (rider twisted the throttle) - idle until the grip is released");
+                eventLog("STAND TEST: OFF (rider twisted the throttle: grip %.2f / %.2f / %.2f V) - idle until the grip is released",
+                         gripVH[gripI], gripVH[(gripI + 1) % 3], gripVH[(gripI + 2) % 3]);
             }
-            bool on = (!standCut && standTestPct && pos < STAND_HANDS_OFF);
+            bool on = (!standCut && standTestPct && gripPos < STAND_HANDS_OFF);
             uint32_t tNow = millis();
             if (!on) onSince = 0;
             else if (!onSince) onSince = tNow;

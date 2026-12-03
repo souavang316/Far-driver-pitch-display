@@ -62,6 +62,7 @@ volatile bool guardLatch=false; volatile uint16_t dacIdleCodeCache=0, dacTargetC
 #define STAND_FRONT_UP_DEG 5.0f
 #define STAND_MAX_MS 240000UL
 #define STAND_HANDS_OFF 0.10f
+#define GRIP_MIN_VALID_V 0.30f
 volatile bool relayOn=false; static inline void relaySet(bool on){ digitalWrite(RELAY_EN_PIN,on?HIGH:LOW); relayOn=on; }
 #define STAND_HARD_MS 30000UL
 #define STAND_BEAT_MS 800UL
@@ -179,7 +180,10 @@ int main(){
     float exp25=1.15f+0.25f*(3.85f-1.15f);
     tick(0.85f,0,30); printf("   armed, not spinning (cut), grip released: %.2f V (must idle)\n",outV()); check(outV()<0.9f,"power without a run");
     standCut=false; tick(0.85f,0,20); printf("   SPIN, grip released: %.2f V (expect %.2f)\n",outV(),exp25); check(fabsf(outV()-exp25)<0.05f,"25%% not exact");
-    tick(2.5f,0,2); printf("   rider twists to 2.5 V: test %s, out %.2f V\n",standTestPct?"STILL ON":"off",outV()); check(standTestPct==0 && outV()<0.9f,"twist did not end test");
+    tick(2.5f,0,1); tick(0.85f,0,5); printf("   one 10 ms noise spike to 2.5 V: test %s, out %.2f V\n",standTestPct?"still on":"OFF",outV()); check(standTestPct!=0 && fabsf(outV()-exp25)<0.05f,"single ADC spike ended the test");
+    tick(0.0f,0,1); tick(0.85f,0,5); printf("   one 0.00 V glitch: test %s\n",standTestPct?"still on":"OFF"); check(standTestPct!=0,"0 V glitch ended the test");
+    tick(2.5f,0,2); tick(0.85f,0,5); printf("   two spikes in a row: test %s\n",standTestPct?"still on":"OFF"); check(standTestPct!=0,"two-sample spike ended the test");
+    tick(2.5f,0,4); printf("   rider twists to 2.5 V (40 ms): test %s, out %.2f V\n",standTestPct?"STILL ON":"off",outV()); check(standTestPct==0 && outV()<0.9f,"twist did not end test");
     tick(4.2f,0,20); check(outV()<0.9f,"jumped to the rider's grip after the test ended");
     tick(0.85f,0,40); tick(2.0f,0,5); printf("   after release + twist: %.2f V (normal throttle)\n",outV());
     tick(0.85f,0,40); standTestPct=25; standDrivePct=25; standCut=false; beatAlive=false; standBeatMs=nowMs; int onTicks=0; for(int k=0;k<1500;k++){ tick(0.85f,0,1); if(outV()>0.9f) onTicks++; }
