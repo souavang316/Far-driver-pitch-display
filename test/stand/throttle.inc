@@ -1,0 +1,211 @@
+void readThrottleAndDriveDAC(float relativePitch) {
+    // Factory-calibrated reading (raw/4095*3.3 is off by up to ~0.2 V on the S3)
+    float readVoltage = analogReadMilliVolts(THROTTLE_IN_PIN) / 1000.0f;
+
+    // Undo the divider: 10k/22k -> x1.4545
+    float throttleVoltage = readVoltage * ((THROTTLE_DIV_TOP_OHMS + THROTTLE_DIV_BOT_OHMS) / THROTTLE_DIV_BOT_OHMS);
+
+    // Re-map the hall range onto the controller's own throttle window (th_start..th_end),
+    // capped at what the DAC can output (5 V DAC: stock controller throttle settings work).
+    float thStart = thStartVolts();
+    float thEnd   = fminf(thEndVolts() - 0.05f, DAC_MAX_OUT_V);   // stay just under Throttle High (no FarDriver throttle error)
+    float pos = (throttleVoltage - (HALL_REST_V + HALL_DEADBAND_V)) / (HALL_FULL_V - HALL_REST_V - HALL_DEADBAND_V);
+    pos = constrain(pos, 0.0f, 1.0f);
+    float finalOutputVoltage = (pos <= 0.0f) ? dacIdleVolts() : thStart + pos * (thEnd - thStart);
+
+    // ---- STAND / GROUND TEST power (timed runs only, see the AUTO TEST sequencer) ----
+    // The dash drives the throttle by itself while the rider's grip stays RELEASED. Twisting the grip
+    // ends the test (idle until released). Released grip means that even if the relay ever drops, the
+    // controller gets the raw grip = idle. Brake lever (controller cut), STOP button, front lift,
+    // BYPASS, leaving the screen, 3.2 s hard cap and the 4 min limit all end it too.
+    if (standTestPct) {
+        const char* why = nullptr;
+        if (!isfinite(relativePitch) || relativePitch > STAND_FRONT_UP_DEG) why = "front lifted";
+        else if (millis() - standTestStartMs > STAND_MAX_MS) why = "10 min limit";
+        else if (throttleBypass) why = "bypass";
+        standGripPos = pos;
+        if (why) { eventLog("STAND TEST: OFF (%s) - idle until the grip is released", why); standCut = true; standTestPct = 0; guardLatch = true; standTestOffMsg = true; finalOutputVoltage = dacIdleVolts(); }
+        else {
+            static uint32_t onSince = 0;
+            if (!standCut && pos >= STAND_HANDS_OFF) {          // rider twisted the throttle during a run: test over, idle until released
+                standCut = true; standTestPct = 0; guardLatch = true; standTestOffMsg = true;
+                eventLog("STAND TEST: OFF (rider twisted the throttle) - idle until the grip is released");
+            }
+            bool on = (!standCut && standTestPct && pos < STAND_HANDS_OFF);
+            uint32_t tNow = millis();
+            if (!on) onSince = 0;
+            else if (!onSince) onSince = tNow;
+            else if (tNow - onSince > STAND_HARD_MS || tNow - standBeatMs > STAND_BEAT_MS) {   // backstop: loop() stalled or far too long
+                standCut = true; on = false; onSince = 0;
+                eventLog("STAND TEST: BACKSTOP IN THROTTLE TASK (sequencer stalled or 30 s) -> power cut");
+            }
+            float drv = fminf(fmaxf(standDrivePct, 0.0f), (float)standTestPct);   // sequencer's rpm-hold output, never above the cap
+            finalOutputVoltage = on ? thStart + (drv / 100.0f) * (thEnd - thStart) : dacIdleVolts();
+        }
+    }
+
+    lastReqV = fminf(finalOutputVoltage, DAC_MAX_OUT_V);
+    // ---- governor (v1.9): look-ahead trim + gradual return ----
+    // Look-ahead: the front keeps rotating after power is cut, so the governor acts on where the angle
+    // WILL be in GOV_LOOKAHEAD_S, using how fast it is rising. Rising fast -> trims earlier. A falling
+    // front never relaxes the limit early (only positive rates count), so predicted >= actual always.
+    // Gradual return: cutting is always instant; only giving throttle BACK after the governor limited it
+    // is rate-limited (full range in GOV_RETURN_S) once the front has dropped below the trim zone, so a
+    // dropping front never hands back full power at once. Inside the zone it can feather freely.
+    {
+        static float prevRel = NAN, rateF = 0.0f;
+        static uint32_t prevMs = 0;
+        static float govPrevOut = 0.0f;
+        static bool govRecovering = false;
+        uint32_t tnow = millis();
+        float dtg = prevMs ? (tnow - prevMs) / 1000.0f : 0.0f;
+        prevMs = tnow;
+        if (isfinite(relativePitch) && isfinite(prevRel) && dtg > 0.0f && dtg < 0.1f) {
+            float r = constrain((relativePitch - prevRel) / dtg, -400.0f, 400.0f);
+            rateF += (dtg / (GOV_RATE_TAU_S + dtg)) * (r - rateF);
+        } else if (dtg >= 0.1f || !isfinite(relativePitch)) rateF = 0.0f;
+        prevRel = relativePitch;
+        govRateDps = rateF;
+
+        float request = finalOutputVoltage;
+        static float holdI = HOLD_BASE;
+        static bool holdLandRamp = false;
+        if (wheelieGovEnabled && govMode == GOV_MODE_HOLD) {
+            // ---------------- WHEELIE HOLD ----------------
+            // Below (target - 9): rider has full, instant throttle to pop it up (only a hard cut at the cutoff).
+            // Above it: a PID balances the front at holdTargetDeg - rising = ease off, sinking = power back NOW.
+            // Rider's throttle is the ceiling; rolling off always hands control straight back.
+            float rel = relativePitch, span = fmaxf(thEnd - thStart, 0.1f);
+            float reqFrac = (request <= thStart) ? 0.0f : constrain((request - thStart) / span, 0.0f, 1.0f);
+            float tgt = fminf(holdTargetDeg, targetPitchCut - 3.0f);
+            float engage = fmaxf(tgt - HOLD_ENGAGE_BELOW, 3.0f);
+            govPredicted = rel + fmaxf(0.0f, rateF) * HOLD_CUT_LEAD_S;
+            if (!holdActive && rel >= engage && reqFrac >= HOLD_EXIT_REQ) { holdActive = true; holdI = HOLD_BASE; }
+            if (holdActive && reqFrac < HOLD_EXIT_REQ) { holdActive = false; holdLandRamp = false; }   // rolled off: instant re-pop
+            if (holdActive && rel < HOLD_EXIT_DEG) { holdActive = false; holdLandRamp = true; }       // landed with it held: soft return
+            if (govPredicted >= targetPitchCut) {
+                finalOutputVoltage = dacIdleVolts();                                   // hard cut, always
+                holdI = fmaxf(HOLD_I_MIN, holdI - 0.5f * dtg);
+            } else if (holdActive) {
+                float err = tgt - rel;
+                if (dtg > 0.0f && dtg < 0.1f) holdI = constrain(holdI + HOLD_KI * err * dtg, HOLD_I_MIN, HOLD_I_MAX);
+                float u = constrain(holdI + HOLD_KP * err - HOLD_KD * rateF, 0.0f, 1.0f);
+                float out = (u < 0.02f) ? dacIdleVolts() : thStart + u * span;
+                finalOutputVoltage = fminf(out, request);                              // never more than the hand asks
+            } else if (holdLandRamp) {                                                // just landed, throttle still open
+                if (dtg > 0.0f && dtg < 0.1f) {
+                    float maxUp = fmaxf(govPrevOut, thStart) + (span / GOV_RETURN_S) * dtg;
+                    if (finalOutputVoltage > maxUp) finalOutputVoltage = maxUp;
+                }
+                if (finalOutputVoltage >= request - 0.02f || reqFrac < HOLD_EXIT_REQ) holdLandRamp = false;
+            }
+            govRecovering = false;
+        } else if (wheelieGovEnabled) {
+            holdActive = false; holdLandRamp = false;
+            // Look-ahead only once the front is really up: on the ground, bumps/landings make short rate
+            // spikes that must not trim power. Trim zone never starts below GOV_ZONE_FLOOR_DEG, so a low
+            // cutoff can't eat into normal riding (cut 10 used to trim from 0 deg = always).
+            // Lead = controller lag (power keeps coming for a moment after the cut) + coast-up distance,
+            // which grows with the SQUARE of the rate: a hard snap carries far further than a slow lift.
+            // look-ahead only for the part of the rise speed above feathering speed: a slow climb near the
+            // top is judged on its real angle; a snap (fast rise) is still trimmed earlier
+            float lead = (relativePitch > GOV_LEAD_MIN_DEG) ? fmaxf(0.0f, rateF - GOV_LEAD_FREE_DPS) * GOV_LOOKAHEAD_S : 0.0f;
+            float predicted = relativePitch + lead;
+            govPredicted = predicted;
+            float zoneStart = fmaxf(targetPitchCut - GOV_TRIM_ZONE_DEG, fminf(GOV_ZONE_FLOOR_DEG, targetPitchCut - 1.0f));
+            float zoneW = fmaxf(targetPitchCut - zoneStart, 1.0f);
+            if (predicted >= targetPitchCut) {
+                finalOutputVoltage = dacIdleVolts();   // full cut: below th_start = zero throttle
+            } else if (predicted >= zoneStart) {
+                float overRatio = (predicted - zoneStart) / zoneW;
+                float maxAllowedVoltage = thEnd - (overRatio * (thEnd - thStart));
+                if (finalOutputVoltage > maxAllowedVoltage) finalOutputVoltage = maxAllowedVoltage;
+            }
+            if (finalOutputVoltage < request - 0.02f) govRecovering = true;          // governor is holding it back
+            // Inside the trim zone the governor must be free to add power back quickly (to catch a sinking
+            // front and hold a steady wheelie). The gradual return applies only once the front has dropped
+            // BELOW the zone with the throttle still held open, which is what caused the surge.
+            // Soft return only once the front is back DOWN (landed, < 4 deg) with the throttle still open:
+            // that's where the original surge happened. In the air (4 deg up to the zone) power comes back
+            // instantly so a sinking front can be caught.
+            bool belowZone = predicted < zoneStart && relativePitch < HOLD_EXIT_DEG;
+            if (govRecovering && belowZone && dtg > 0.0f && dtg < 0.1f) {
+                // start the ramp at th_start (where the motor begins to pull), not idle: no dead time
+                float maxUp = fmaxf(govPrevOut, thStart) + ((thEnd - thStart) / GOV_RETURN_S) * dtg;
+                if (finalOutputVoltage > maxUp) finalOutputVoltage = maxUp;          // give it back gradually
+            }
+            if (finalOutputVoltage >= request - 0.02f) govRecovering = false;       // caught up with the rider
+        } else {
+            govRecovering = false; holdActive = false; holdLandRamp = false;
+            govPredicted = relativePitch;
+        }
+        // ---- 35 DEG CEILING (always on while the dash drives the throttle: GOV ON or OFF, not BYPASS) ----
+        // A hard snap keeps rotating long after power is cut (ride_0005: 82 deg, ride_0007: 63 deg with the
+        // throttle already closed), so the ceiling acts on angle + rate*0.6 s + rate^2/600. Replayed on every
+        // logged pop: the five that went past 45 get cut at 9-19 deg; easy lifts are left alone. Fast pops
+        // the rider happened to save also get cut early - the dash can't know you'll roll off in time.
+        {
+            static bool ceilCut = false;
+            bool fresh = isfinite(relativePitch) && (millis() - imuBeatMs < IMU_STALE_MS);
+            float crp = fmaxf(0.0f, rateF);
+            float ceilPred = relativePitch + crp * CEIL_LEAD_S + crp * crp / (2.0f * CEIL_COAST_DECEL);
+            if (fresh && relativePitch > CEIL_MIN_DEG && ceilPred >= GOV_CEILING_DEG) {
+                if (!ceilCut) eventLog("CEILING: %.0f deg rising %.0f deg/s -> headed past %.0f deg, throttle cut", relativePitch, rateF, GOV_CEILING_DEG);
+                ceilCut = true;
+            } else if (ceilCut && (!fresh || rateF < 5.0f || relativePitch < CEIL_MIN_DEG)) ceilCut = false;   // held until the front stops rising (peak), then HOLD/LIMIT take over
+            if (ceilCut) finalOutputVoltage = dacIdleVolts();
+            ceilingCut = ceilCut;
+        }
+        govPrevOut = finalOutputVoltage;
+    }
+
+    // ---------------- safety lockout ----------------
+    // Any fault -> throttle held at IDLE through the DAC (relay stays on, so the rider's raw
+    // throttle can't reach the controller unguarded). Throttle comes back only after the fault
+    // clears AND the rider has released the throttle for 0.3 s. This also covers power-up:
+    // a throttle held open while the dash boots stays at idle until released (no surge).
+    uint32_t nowMs = millis();
+    static uint8_t hiCount = 0;                                           // 3 samples in a row (30 ms): not a noise spike
+    bool hiNow = (readVoltage >= THROTTLE_ADC_CEIL_V) || (throttleVoltage > THROTTLE_FAULT_HI_V);
+    hiCount = hiNow ? (hiCount < 255 ? hiCount + 1 : 255) : 0;
+    bool inFault  = hiCount >= 3;                                         // broken throttle ground, ADC saturated, etc.
+    bool imuFault = wheelieGovEnabled && (!imuReady || nowMs - imuBeatMs > IMU_STALE_MS || !isfinite(relativePitch));
+    bool fresh    = dacOk && dacLastOkMs && (nowMs - dacLastOkMs < DAC_FRESH_MS);
+    static bool lockout = true;
+    static uint32_t restSince = 0;
+    static uint8_t lastReason = 0xFF;
+    bool atRest = (pos <= 0.0f) && !inFault;
+    if (atRest) { if (!restSince) restSince = nowMs; } else restSince = 0;
+    bool gl = guardLatch;
+    if (gl) guardLatch = false;
+    uint8_t reason = inFault ? 1 : imuFault ? 2 : !fresh ? 3 : gl ? 4 : 0;
+    if (reason) lockout = true;
+    else if (lockout && restSince && nowMs - restSince > 300) lockout = false;
+    uint8_t shown = lockout ? (reason ? reason : 5) : 0;
+    if (shown != lastReason) {
+        static const char* const why[] = { "OK: throttle live", "THROTTLE SIGNAL TOO HIGH / ADC SATURATED (wiring fault)", "ANGLE NOT TRUSTED (sensor fault/gap; park 1.5 s to re-settle)",
+                                           "DAC NOT ANSWERING", "MAIN LOOP STALLED or STAND TEST ENDED", "waiting for throttle release" };
+        if (shown == 1) eventLog("SAFETY: %s -> throttle held at idle (throttle %.2f V, ADC pin %.2f V)", why[1], throttleVoltage, readVoltage);
+        else eventLog("SAFETY: %s%s", why[shown], (shown && shown != 5) ? " -> throttle held at idle" : "");
+        if (shown == 1 || shown == 2) {
+            toastMessage = shown == 1 ? "THROTTLE FAULT: CHECK WIRING" : "ANGLE FAULT: GOV OFF TO RIDE";
+            showSaveToast = true; toastTimer = millis();
+        }
+        lastReason = shown;
+    }
+    if (lockout) finalOutputVoltage = dacIdleVolts();
+
+    finalOutputVoltage = fminf(finalOutputVoltage, DAC_MAX_OUT_V);
+    lastThrottleV = throttleVoltage; lastDacV = finalOutputVoltage;   // ride log + wheelie page
+    uint16_t dacValue = (uint16_t)((finalOutputVoltage / DAC_SUPPLY_V) * 4095.0f);
+    dacValue = constrain(dacValue, 0, 4095);
+    dacIdleCodeCache = (uint16_t)constrain((int)(dacIdleVolts() / DAC_SUPPLY_V * 4095.0f), 0, 4095);
+
+    // DAC written by dacTask (own task, noise-proof). Relay on only while those writes get through;
+    // if the DAC itself stops answering, there is no way to hold idle, so the relay falls back to
+    // the stock throttle path (and lockout makes re-engaging wait for a released throttle).
+    dacTargetCode = dacValue;
+    relaySet(fresh && !throttleBypass);                  // BYPASS: relay off = stock throttle
+    throttleBeatMs = millis();                            // safety guard: loop is alive and driving
+}
+

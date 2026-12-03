@@ -1,0 +1,1328 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='2050' height='1260' viewBox='0 0 2050 1260'>
+<rect width='2050' height='1260' fill='#ffffff'/>
+<text x='40' y='44' font-family='Helvetica, Arial, sans-serif' font-size='26' font-weight='bold' fill='#0f172a' text-anchor='start'>SPOTTER module on your 50 × 70 mm perfboard: separated layout</text>
+<text x='40' y='70' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#475569' text-anchor='start'>Hole names = row letter + column number (H13 = row H, column 13). 5 V rail on the LEFT edge, GND rail on the RIGHT edge.</text>
+<text x='40' y='92' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#0f172a' text-anchor='start'>SOLID = bare solder trail on the back.  DASHED = insulated wire.  Different signals always have at least one empty hole between them.</text>
+<rect x='616' y='128' width='768' height='962' rx='12' fill='#15803d' stroke='#14532d' stroke-width='2'/>
+<text x='660' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>1</text>
+<text x='700' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>2</text>
+<text x='740' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>3</text>
+<text x='780' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>4</text>
+<text x='820' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>5</text>
+<text x='860' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>6</text>
+<text x='900' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>7</text>
+<text x='940' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>8</text>
+<text x='980' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>9</text>
+<text x='1020' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>10</text>
+<text x='1060' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>11</text>
+<text x='1100' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>12</text>
+<text x='1140' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>13</text>
+<text x='1180' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>14</text>
+<text x='1220' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>15</text>
+<text x='1260' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>16</text>
+<text x='1300' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>17</text>
+<text x='1340' y='154' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>18</text>
+<text x='634' y='177' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>A</text>
+<circle cx='660' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='172' r='4' fill='#14532d'/>
+<circle cx='700' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='172' r='4' fill='#14532d'/>
+<circle cx='740' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='172' r='4' fill='#14532d'/>
+<circle cx='780' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='172' r='4' fill='#14532d'/>
+<circle cx='820' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='172' r='4' fill='#14532d'/>
+<circle cx='860' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='172' r='4' fill='#14532d'/>
+<circle cx='900' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='172' r='4' fill='#14532d'/>
+<circle cx='940' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='172' r='4' fill='#14532d'/>
+<circle cx='980' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='172' r='4' fill='#14532d'/>
+<circle cx='1020' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='172' r='4' fill='#14532d'/>
+<circle cx='1060' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='172' r='4' fill='#14532d'/>
+<circle cx='1100' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='172' r='4' fill='#14532d'/>
+<circle cx='1140' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='172' r='4' fill='#14532d'/>
+<circle cx='1180' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='172' r='4' fill='#14532d'/>
+<circle cx='1220' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='172' r='4' fill='#14532d'/>
+<circle cx='1260' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='172' r='4' fill='#14532d'/>
+<circle cx='1300' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='172' r='4' fill='#14532d'/>
+<circle cx='1340' cy='172' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='172' r='4' fill='#14532d'/>
+<text x='634' y='215' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>B</text>
+<circle cx='660' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='210' r='4' fill='#14532d'/>
+<circle cx='700' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='210' r='4' fill='#14532d'/>
+<circle cx='740' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='210' r='4' fill='#14532d'/>
+<circle cx='780' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='210' r='4' fill='#14532d'/>
+<circle cx='820' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='210' r='4' fill='#14532d'/>
+<circle cx='860' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='210' r='4' fill='#14532d'/>
+<circle cx='900' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='210' r='4' fill='#14532d'/>
+<circle cx='940' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='210' r='4' fill='#14532d'/>
+<circle cx='980' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='210' r='4' fill='#14532d'/>
+<circle cx='1020' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='210' r='4' fill='#14532d'/>
+<circle cx='1060' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='210' r='4' fill='#14532d'/>
+<circle cx='1100' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='210' r='4' fill='#14532d'/>
+<circle cx='1140' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='210' r='4' fill='#14532d'/>
+<circle cx='1180' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='210' r='4' fill='#14532d'/>
+<circle cx='1220' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='210' r='4' fill='#14532d'/>
+<circle cx='1260' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='210' r='4' fill='#14532d'/>
+<circle cx='1300' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='210' r='4' fill='#14532d'/>
+<circle cx='1340' cy='210' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='210' r='4' fill='#14532d'/>
+<text x='634' y='253' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>C</text>
+<circle cx='660' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='248' r='4' fill='#14532d'/>
+<circle cx='700' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='248' r='4' fill='#14532d'/>
+<circle cx='740' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='248' r='4' fill='#14532d'/>
+<circle cx='780' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='248' r='4' fill='#14532d'/>
+<circle cx='820' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='248' r='4' fill='#14532d'/>
+<circle cx='860' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='248' r='4' fill='#14532d'/>
+<circle cx='900' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='248' r='4' fill='#14532d'/>
+<circle cx='940' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='248' r='4' fill='#14532d'/>
+<circle cx='980' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='248' r='4' fill='#14532d'/>
+<circle cx='1020' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='248' r='4' fill='#14532d'/>
+<circle cx='1060' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='248' r='4' fill='#14532d'/>
+<circle cx='1100' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='248' r='4' fill='#14532d'/>
+<circle cx='1140' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='248' r='4' fill='#14532d'/>
+<circle cx='1180' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='248' r='4' fill='#14532d'/>
+<circle cx='1220' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='248' r='4' fill='#14532d'/>
+<circle cx='1260' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='248' r='4' fill='#14532d'/>
+<circle cx='1300' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='248' r='4' fill='#14532d'/>
+<circle cx='1340' cy='248' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='248' r='4' fill='#14532d'/>
+<text x='634' y='291' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>D</text>
+<circle cx='660' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='286' r='4' fill='#14532d'/>
+<circle cx='700' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='286' r='4' fill='#14532d'/>
+<circle cx='740' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='286' r='4' fill='#14532d'/>
+<circle cx='780' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='286' r='4' fill='#14532d'/>
+<circle cx='820' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='286' r='4' fill='#14532d'/>
+<circle cx='860' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='286' r='4' fill='#14532d'/>
+<circle cx='900' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='286' r='4' fill='#14532d'/>
+<circle cx='940' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='286' r='4' fill='#14532d'/>
+<circle cx='980' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='286' r='4' fill='#14532d'/>
+<circle cx='1020' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='286' r='4' fill='#14532d'/>
+<circle cx='1060' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='286' r='4' fill='#14532d'/>
+<circle cx='1100' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='286' r='4' fill='#14532d'/>
+<circle cx='1140' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='286' r='4' fill='#14532d'/>
+<circle cx='1180' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='286' r='4' fill='#14532d'/>
+<circle cx='1220' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='286' r='4' fill='#14532d'/>
+<circle cx='1260' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='286' r='4' fill='#14532d'/>
+<circle cx='1300' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='286' r='4' fill='#14532d'/>
+<circle cx='1340' cy='286' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='286' r='4' fill='#14532d'/>
+<text x='634' y='329' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>E</text>
+<circle cx='660' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='324' r='4' fill='#14532d'/>
+<circle cx='700' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='324' r='4' fill='#14532d'/>
+<circle cx='740' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='324' r='4' fill='#14532d'/>
+<circle cx='780' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='324' r='4' fill='#14532d'/>
+<circle cx='820' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='324' r='4' fill='#14532d'/>
+<circle cx='860' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='324' r='4' fill='#14532d'/>
+<circle cx='900' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='324' r='4' fill='#14532d'/>
+<circle cx='940' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='324' r='4' fill='#14532d'/>
+<circle cx='980' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='324' r='4' fill='#14532d'/>
+<circle cx='1020' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='324' r='4' fill='#14532d'/>
+<circle cx='1060' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='324' r='4' fill='#14532d'/>
+<circle cx='1100' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='324' r='4' fill='#14532d'/>
+<circle cx='1140' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='324' r='4' fill='#14532d'/>
+<circle cx='1180' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='324' r='4' fill='#14532d'/>
+<circle cx='1220' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='324' r='4' fill='#14532d'/>
+<circle cx='1260' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='324' r='4' fill='#14532d'/>
+<circle cx='1300' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='324' r='4' fill='#14532d'/>
+<circle cx='1340' cy='324' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='324' r='4' fill='#14532d'/>
+<text x='634' y='367' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>F</text>
+<circle cx='660' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='362' r='4' fill='#14532d'/>
+<circle cx='700' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='362' r='4' fill='#14532d'/>
+<circle cx='740' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='362' r='4' fill='#14532d'/>
+<circle cx='780' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='362' r='4' fill='#14532d'/>
+<circle cx='820' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='362' r='4' fill='#14532d'/>
+<circle cx='860' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='362' r='4' fill='#14532d'/>
+<circle cx='900' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='362' r='4' fill='#14532d'/>
+<circle cx='940' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='362' r='4' fill='#14532d'/>
+<circle cx='980' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='362' r='4' fill='#14532d'/>
+<circle cx='1020' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='362' r='4' fill='#14532d'/>
+<circle cx='1060' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='362' r='4' fill='#14532d'/>
+<circle cx='1100' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='362' r='4' fill='#14532d'/>
+<circle cx='1140' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='362' r='4' fill='#14532d'/>
+<circle cx='1180' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='362' r='4' fill='#14532d'/>
+<circle cx='1220' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='362' r='4' fill='#14532d'/>
+<circle cx='1260' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='362' r='4' fill='#14532d'/>
+<circle cx='1300' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='362' r='4' fill='#14532d'/>
+<circle cx='1340' cy='362' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='362' r='4' fill='#14532d'/>
+<text x='634' y='405' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>G</text>
+<circle cx='660' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='400' r='4' fill='#14532d'/>
+<circle cx='700' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='400' r='4' fill='#14532d'/>
+<circle cx='740' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='400' r='4' fill='#14532d'/>
+<circle cx='780' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='400' r='4' fill='#14532d'/>
+<circle cx='820' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='400' r='4' fill='#14532d'/>
+<circle cx='860' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='400' r='4' fill='#14532d'/>
+<circle cx='900' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='400' r='4' fill='#14532d'/>
+<circle cx='940' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='400' r='4' fill='#14532d'/>
+<circle cx='980' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='400' r='4' fill='#14532d'/>
+<circle cx='1020' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='400' r='4' fill='#14532d'/>
+<circle cx='1060' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='400' r='4' fill='#14532d'/>
+<circle cx='1100' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='400' r='4' fill='#14532d'/>
+<circle cx='1140' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='400' r='4' fill='#14532d'/>
+<circle cx='1180' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='400' r='4' fill='#14532d'/>
+<circle cx='1220' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='400' r='4' fill='#14532d'/>
+<circle cx='1260' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='400' r='4' fill='#14532d'/>
+<circle cx='1300' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='400' r='4' fill='#14532d'/>
+<circle cx='1340' cy='400' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='400' r='4' fill='#14532d'/>
+<text x='634' y='443' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>H</text>
+<circle cx='660' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='438' r='4' fill='#14532d'/>
+<circle cx='700' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='438' r='4' fill='#14532d'/>
+<circle cx='740' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='438' r='4' fill='#14532d'/>
+<circle cx='780' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='438' r='4' fill='#14532d'/>
+<circle cx='820' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='438' r='4' fill='#14532d'/>
+<circle cx='860' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='438' r='4' fill='#14532d'/>
+<circle cx='900' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='438' r='4' fill='#14532d'/>
+<circle cx='940' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='438' r='4' fill='#14532d'/>
+<circle cx='980' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='438' r='4' fill='#14532d'/>
+<circle cx='1020' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='438' r='4' fill='#14532d'/>
+<circle cx='1060' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='438' r='4' fill='#14532d'/>
+<circle cx='1100' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='438' r='4' fill='#14532d'/>
+<circle cx='1140' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='438' r='4' fill='#14532d'/>
+<circle cx='1180' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='438' r='4' fill='#14532d'/>
+<circle cx='1220' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='438' r='4' fill='#14532d'/>
+<circle cx='1260' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='438' r='4' fill='#14532d'/>
+<circle cx='1300' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='438' r='4' fill='#14532d'/>
+<circle cx='1340' cy='438' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='438' r='4' fill='#14532d'/>
+<text x='634' y='481' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>I</text>
+<circle cx='660' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='476' r='4' fill='#14532d'/>
+<circle cx='700' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='476' r='4' fill='#14532d'/>
+<circle cx='740' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='476' r='4' fill='#14532d'/>
+<circle cx='780' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='476' r='4' fill='#14532d'/>
+<circle cx='820' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='476' r='4' fill='#14532d'/>
+<circle cx='860' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='476' r='4' fill='#14532d'/>
+<circle cx='900' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='476' r='4' fill='#14532d'/>
+<circle cx='940' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='476' r='4' fill='#14532d'/>
+<circle cx='980' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='476' r='4' fill='#14532d'/>
+<circle cx='1020' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='476' r='4' fill='#14532d'/>
+<circle cx='1060' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='476' r='4' fill='#14532d'/>
+<circle cx='1100' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='476' r='4' fill='#14532d'/>
+<circle cx='1140' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='476' r='4' fill='#14532d'/>
+<circle cx='1180' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='476' r='4' fill='#14532d'/>
+<circle cx='1220' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='476' r='4' fill='#14532d'/>
+<circle cx='1260' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='476' r='4' fill='#14532d'/>
+<circle cx='1300' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='476' r='4' fill='#14532d'/>
+<circle cx='1340' cy='476' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='476' r='4' fill='#14532d'/>
+<text x='634' y='519' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>J</text>
+<circle cx='660' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='514' r='4' fill='#14532d'/>
+<circle cx='700' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='514' r='4' fill='#14532d'/>
+<circle cx='740' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='514' r='4' fill='#14532d'/>
+<circle cx='780' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='514' r='4' fill='#14532d'/>
+<circle cx='820' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='514' r='4' fill='#14532d'/>
+<circle cx='860' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='514' r='4' fill='#14532d'/>
+<circle cx='900' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='514' r='4' fill='#14532d'/>
+<circle cx='940' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='514' r='4' fill='#14532d'/>
+<circle cx='980' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='514' r='4' fill='#14532d'/>
+<circle cx='1020' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='514' r='4' fill='#14532d'/>
+<circle cx='1060' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='514' r='4' fill='#14532d'/>
+<circle cx='1100' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='514' r='4' fill='#14532d'/>
+<circle cx='1140' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='514' r='4' fill='#14532d'/>
+<circle cx='1180' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='514' r='4' fill='#14532d'/>
+<circle cx='1220' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='514' r='4' fill='#14532d'/>
+<circle cx='1260' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='514' r='4' fill='#14532d'/>
+<circle cx='1300' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='514' r='4' fill='#14532d'/>
+<circle cx='1340' cy='514' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='514' r='4' fill='#14532d'/>
+<text x='634' y='557' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>K</text>
+<circle cx='660' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='552' r='4' fill='#14532d'/>
+<circle cx='700' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='552' r='4' fill='#14532d'/>
+<circle cx='740' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='552' r='4' fill='#14532d'/>
+<circle cx='780' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='552' r='4' fill='#14532d'/>
+<circle cx='820' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='552' r='4' fill='#14532d'/>
+<circle cx='860' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='552' r='4' fill='#14532d'/>
+<circle cx='900' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='552' r='4' fill='#14532d'/>
+<circle cx='940' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='552' r='4' fill='#14532d'/>
+<circle cx='980' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='552' r='4' fill='#14532d'/>
+<circle cx='1020' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='552' r='4' fill='#14532d'/>
+<circle cx='1060' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='552' r='4' fill='#14532d'/>
+<circle cx='1100' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='552' r='4' fill='#14532d'/>
+<circle cx='1140' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='552' r='4' fill='#14532d'/>
+<circle cx='1180' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='552' r='4' fill='#14532d'/>
+<circle cx='1220' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='552' r='4' fill='#14532d'/>
+<circle cx='1260' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='552' r='4' fill='#14532d'/>
+<circle cx='1300' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='552' r='4' fill='#14532d'/>
+<circle cx='1340' cy='552' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='552' r='4' fill='#14532d'/>
+<text x='634' y='595' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>L</text>
+<circle cx='660' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='590' r='4' fill='#14532d'/>
+<circle cx='700' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='590' r='4' fill='#14532d'/>
+<circle cx='740' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='590' r='4' fill='#14532d'/>
+<circle cx='780' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='590' r='4' fill='#14532d'/>
+<circle cx='820' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='590' r='4' fill='#14532d'/>
+<circle cx='860' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='590' r='4' fill='#14532d'/>
+<circle cx='900' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='590' r='4' fill='#14532d'/>
+<circle cx='940' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='590' r='4' fill='#14532d'/>
+<circle cx='980' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='590' r='4' fill='#14532d'/>
+<circle cx='1020' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='590' r='4' fill='#14532d'/>
+<circle cx='1060' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='590' r='4' fill='#14532d'/>
+<circle cx='1100' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='590' r='4' fill='#14532d'/>
+<circle cx='1140' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='590' r='4' fill='#14532d'/>
+<circle cx='1180' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='590' r='4' fill='#14532d'/>
+<circle cx='1220' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='590' r='4' fill='#14532d'/>
+<circle cx='1260' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='590' r='4' fill='#14532d'/>
+<circle cx='1300' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='590' r='4' fill='#14532d'/>
+<circle cx='1340' cy='590' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='590' r='4' fill='#14532d'/>
+<text x='634' y='633' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>M</text>
+<circle cx='660' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='628' r='4' fill='#14532d'/>
+<circle cx='700' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='628' r='4' fill='#14532d'/>
+<circle cx='740' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='628' r='4' fill='#14532d'/>
+<circle cx='780' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='628' r='4' fill='#14532d'/>
+<circle cx='820' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='628' r='4' fill='#14532d'/>
+<circle cx='860' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='628' r='4' fill='#14532d'/>
+<circle cx='900' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='628' r='4' fill='#14532d'/>
+<circle cx='940' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='628' r='4' fill='#14532d'/>
+<circle cx='980' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='628' r='4' fill='#14532d'/>
+<circle cx='1020' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='628' r='4' fill='#14532d'/>
+<circle cx='1060' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='628' r='4' fill='#14532d'/>
+<circle cx='1100' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='628' r='4' fill='#14532d'/>
+<circle cx='1140' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='628' r='4' fill='#14532d'/>
+<circle cx='1180' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='628' r='4' fill='#14532d'/>
+<circle cx='1220' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='628' r='4' fill='#14532d'/>
+<circle cx='1260' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='628' r='4' fill='#14532d'/>
+<circle cx='1300' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='628' r='4' fill='#14532d'/>
+<circle cx='1340' cy='628' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='628' r='4' fill='#14532d'/>
+<text x='634' y='671' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>N</text>
+<circle cx='660' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='666' r='4' fill='#14532d'/>
+<circle cx='700' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='666' r='4' fill='#14532d'/>
+<circle cx='740' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='666' r='4' fill='#14532d'/>
+<circle cx='780' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='666' r='4' fill='#14532d'/>
+<circle cx='820' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='666' r='4' fill='#14532d'/>
+<circle cx='860' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='666' r='4' fill='#14532d'/>
+<circle cx='900' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='666' r='4' fill='#14532d'/>
+<circle cx='940' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='666' r='4' fill='#14532d'/>
+<circle cx='980' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='666' r='4' fill='#14532d'/>
+<circle cx='1020' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='666' r='4' fill='#14532d'/>
+<circle cx='1060' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='666' r='4' fill='#14532d'/>
+<circle cx='1100' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='666' r='4' fill='#14532d'/>
+<circle cx='1140' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='666' r='4' fill='#14532d'/>
+<circle cx='1180' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='666' r='4' fill='#14532d'/>
+<circle cx='1220' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='666' r='4' fill='#14532d'/>
+<circle cx='1260' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='666' r='4' fill='#14532d'/>
+<circle cx='1300' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='666' r='4' fill='#14532d'/>
+<circle cx='1340' cy='666' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='666' r='4' fill='#14532d'/>
+<text x='634' y='709' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>O</text>
+<circle cx='660' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='704' r='4' fill='#14532d'/>
+<circle cx='700' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='704' r='4' fill='#14532d'/>
+<circle cx='740' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='704' r='4' fill='#14532d'/>
+<circle cx='780' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='704' r='4' fill='#14532d'/>
+<circle cx='820' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='704' r='4' fill='#14532d'/>
+<circle cx='860' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='704' r='4' fill='#14532d'/>
+<circle cx='900' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='704' r='4' fill='#14532d'/>
+<circle cx='940' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='704' r='4' fill='#14532d'/>
+<circle cx='980' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='704' r='4' fill='#14532d'/>
+<circle cx='1020' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='704' r='4' fill='#14532d'/>
+<circle cx='1060' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='704' r='4' fill='#14532d'/>
+<circle cx='1100' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='704' r='4' fill='#14532d'/>
+<circle cx='1140' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='704' r='4' fill='#14532d'/>
+<circle cx='1180' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='704' r='4' fill='#14532d'/>
+<circle cx='1220' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='704' r='4' fill='#14532d'/>
+<circle cx='1260' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='704' r='4' fill='#14532d'/>
+<circle cx='1300' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='704' r='4' fill='#14532d'/>
+<circle cx='1340' cy='704' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='704' r='4' fill='#14532d'/>
+<text x='634' y='747' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>P</text>
+<circle cx='660' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='742' r='4' fill='#14532d'/>
+<circle cx='700' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='742' r='4' fill='#14532d'/>
+<circle cx='740' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='742' r='4' fill='#14532d'/>
+<circle cx='780' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='742' r='4' fill='#14532d'/>
+<circle cx='820' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='742' r='4' fill='#14532d'/>
+<circle cx='860' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='742' r='4' fill='#14532d'/>
+<circle cx='900' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='742' r='4' fill='#14532d'/>
+<circle cx='940' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='742' r='4' fill='#14532d'/>
+<circle cx='980' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='742' r='4' fill='#14532d'/>
+<circle cx='1020' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='742' r='4' fill='#14532d'/>
+<circle cx='1060' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='742' r='4' fill='#14532d'/>
+<circle cx='1100' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='742' r='4' fill='#14532d'/>
+<circle cx='1140' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='742' r='4' fill='#14532d'/>
+<circle cx='1180' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='742' r='4' fill='#14532d'/>
+<circle cx='1220' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='742' r='4' fill='#14532d'/>
+<circle cx='1260' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='742' r='4' fill='#14532d'/>
+<circle cx='1300' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='742' r='4' fill='#14532d'/>
+<circle cx='1340' cy='742' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='742' r='4' fill='#14532d'/>
+<text x='634' y='785' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>Q</text>
+<circle cx='660' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='780' r='4' fill='#14532d'/>
+<circle cx='700' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='780' r='4' fill='#14532d'/>
+<circle cx='740' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='780' r='4' fill='#14532d'/>
+<circle cx='780' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='780' r='4' fill='#14532d'/>
+<circle cx='820' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='780' r='4' fill='#14532d'/>
+<circle cx='860' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='780' r='4' fill='#14532d'/>
+<circle cx='900' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='780' r='4' fill='#14532d'/>
+<circle cx='940' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='780' r='4' fill='#14532d'/>
+<circle cx='980' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='780' r='4' fill='#14532d'/>
+<circle cx='1020' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='780' r='4' fill='#14532d'/>
+<circle cx='1060' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='780' r='4' fill='#14532d'/>
+<circle cx='1100' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='780' r='4' fill='#14532d'/>
+<circle cx='1140' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='780' r='4' fill='#14532d'/>
+<circle cx='1180' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='780' r='4' fill='#14532d'/>
+<circle cx='1220' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='780' r='4' fill='#14532d'/>
+<circle cx='1260' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='780' r='4' fill='#14532d'/>
+<circle cx='1300' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='780' r='4' fill='#14532d'/>
+<circle cx='1340' cy='780' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='780' r='4' fill='#14532d'/>
+<text x='634' y='823' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>R</text>
+<circle cx='660' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='818' r='4' fill='#14532d'/>
+<circle cx='700' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='818' r='4' fill='#14532d'/>
+<circle cx='740' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='818' r='4' fill='#14532d'/>
+<circle cx='780' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='818' r='4' fill='#14532d'/>
+<circle cx='820' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='818' r='4' fill='#14532d'/>
+<circle cx='860' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='818' r='4' fill='#14532d'/>
+<circle cx='900' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='818' r='4' fill='#14532d'/>
+<circle cx='940' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='818' r='4' fill='#14532d'/>
+<circle cx='980' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='818' r='4' fill='#14532d'/>
+<circle cx='1020' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='818' r='4' fill='#14532d'/>
+<circle cx='1060' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='818' r='4' fill='#14532d'/>
+<circle cx='1100' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='818' r='4' fill='#14532d'/>
+<circle cx='1140' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='818' r='4' fill='#14532d'/>
+<circle cx='1180' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='818' r='4' fill='#14532d'/>
+<circle cx='1220' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='818' r='4' fill='#14532d'/>
+<circle cx='1260' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='818' r='4' fill='#14532d'/>
+<circle cx='1300' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='818' r='4' fill='#14532d'/>
+<circle cx='1340' cy='818' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='818' r='4' fill='#14532d'/>
+<text x='634' y='861' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>S</text>
+<circle cx='660' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='856' r='4' fill='#14532d'/>
+<circle cx='700' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='856' r='4' fill='#14532d'/>
+<circle cx='740' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='856' r='4' fill='#14532d'/>
+<circle cx='780' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='856' r='4' fill='#14532d'/>
+<circle cx='820' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='856' r='4' fill='#14532d'/>
+<circle cx='860' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='856' r='4' fill='#14532d'/>
+<circle cx='900' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='856' r='4' fill='#14532d'/>
+<circle cx='940' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='856' r='4' fill='#14532d'/>
+<circle cx='980' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='856' r='4' fill='#14532d'/>
+<circle cx='1020' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='856' r='4' fill='#14532d'/>
+<circle cx='1060' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='856' r='4' fill='#14532d'/>
+<circle cx='1100' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='856' r='4' fill='#14532d'/>
+<circle cx='1140' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='856' r='4' fill='#14532d'/>
+<circle cx='1180' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='856' r='4' fill='#14532d'/>
+<circle cx='1220' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='856' r='4' fill='#14532d'/>
+<circle cx='1260' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='856' r='4' fill='#14532d'/>
+<circle cx='1300' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='856' r='4' fill='#14532d'/>
+<circle cx='1340' cy='856' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='856' r='4' fill='#14532d'/>
+<text x='634' y='899' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>T</text>
+<circle cx='660' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='894' r='4' fill='#14532d'/>
+<circle cx='700' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='894' r='4' fill='#14532d'/>
+<circle cx='740' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='894' r='4' fill='#14532d'/>
+<circle cx='780' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='894' r='4' fill='#14532d'/>
+<circle cx='820' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='894' r='4' fill='#14532d'/>
+<circle cx='860' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='894' r='4' fill='#14532d'/>
+<circle cx='900' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='894' r='4' fill='#14532d'/>
+<circle cx='940' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='894' r='4' fill='#14532d'/>
+<circle cx='980' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='894' r='4' fill='#14532d'/>
+<circle cx='1020' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='894' r='4' fill='#14532d'/>
+<circle cx='1060' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='894' r='4' fill='#14532d'/>
+<circle cx='1100' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='894' r='4' fill='#14532d'/>
+<circle cx='1140' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='894' r='4' fill='#14532d'/>
+<circle cx='1180' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='894' r='4' fill='#14532d'/>
+<circle cx='1220' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='894' r='4' fill='#14532d'/>
+<circle cx='1260' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='894' r='4' fill='#14532d'/>
+<circle cx='1300' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='894' r='4' fill='#14532d'/>
+<circle cx='1340' cy='894' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='894' r='4' fill='#14532d'/>
+<text x='634' y='937' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>U</text>
+<circle cx='660' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='932' r='4' fill='#14532d'/>
+<circle cx='700' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='932' r='4' fill='#14532d'/>
+<circle cx='740' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='932' r='4' fill='#14532d'/>
+<circle cx='780' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='932' r='4' fill='#14532d'/>
+<circle cx='820' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='932' r='4' fill='#14532d'/>
+<circle cx='860' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='932' r='4' fill='#14532d'/>
+<circle cx='900' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='932' r='4' fill='#14532d'/>
+<circle cx='940' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='932' r='4' fill='#14532d'/>
+<circle cx='980' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='932' r='4' fill='#14532d'/>
+<circle cx='1020' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='932' r='4' fill='#14532d'/>
+<circle cx='1060' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='932' r='4' fill='#14532d'/>
+<circle cx='1100' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='932' r='4' fill='#14532d'/>
+<circle cx='1140' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='932' r='4' fill='#14532d'/>
+<circle cx='1180' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='932' r='4' fill='#14532d'/>
+<circle cx='1220' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='932' r='4' fill='#14532d'/>
+<circle cx='1260' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='932' r='4' fill='#14532d'/>
+<circle cx='1300' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='932' r='4' fill='#14532d'/>
+<circle cx='1340' cy='932' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='932' r='4' fill='#14532d'/>
+<text x='634' y='975' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>V</text>
+<circle cx='660' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='970' r='4' fill='#14532d'/>
+<circle cx='700' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='970' r='4' fill='#14532d'/>
+<circle cx='740' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='970' r='4' fill='#14532d'/>
+<circle cx='780' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='970' r='4' fill='#14532d'/>
+<circle cx='820' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='970' r='4' fill='#14532d'/>
+<circle cx='860' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='970' r='4' fill='#14532d'/>
+<circle cx='900' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='970' r='4' fill='#14532d'/>
+<circle cx='940' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='970' r='4' fill='#14532d'/>
+<circle cx='980' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='970' r='4' fill='#14532d'/>
+<circle cx='1020' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='970' r='4' fill='#14532d'/>
+<circle cx='1060' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='970' r='4' fill='#14532d'/>
+<circle cx='1100' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='970' r='4' fill='#14532d'/>
+<circle cx='1140' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='970' r='4' fill='#14532d'/>
+<circle cx='1180' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='970' r='4' fill='#14532d'/>
+<circle cx='1220' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='970' r='4' fill='#14532d'/>
+<circle cx='1260' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='970' r='4' fill='#14532d'/>
+<circle cx='1300' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='970' r='4' fill='#14532d'/>
+<circle cx='1340' cy='970' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='970' r='4' fill='#14532d'/>
+<text x='634' y='1013' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>W</text>
+<circle cx='660' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='1008' r='4' fill='#14532d'/>
+<circle cx='700' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='1008' r='4' fill='#14532d'/>
+<circle cx='740' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='1008' r='4' fill='#14532d'/>
+<circle cx='780' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='1008' r='4' fill='#14532d'/>
+<circle cx='820' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='1008' r='4' fill='#14532d'/>
+<circle cx='860' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='1008' r='4' fill='#14532d'/>
+<circle cx='900' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='1008' r='4' fill='#14532d'/>
+<circle cx='940' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='1008' r='4' fill='#14532d'/>
+<circle cx='980' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='1008' r='4' fill='#14532d'/>
+<circle cx='1020' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='1008' r='4' fill='#14532d'/>
+<circle cx='1060' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='1008' r='4' fill='#14532d'/>
+<circle cx='1100' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='1008' r='4' fill='#14532d'/>
+<circle cx='1140' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='1008' r='4' fill='#14532d'/>
+<circle cx='1180' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='1008' r='4' fill='#14532d'/>
+<circle cx='1220' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='1008' r='4' fill='#14532d'/>
+<circle cx='1260' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='1008' r='4' fill='#14532d'/>
+<circle cx='1300' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='1008' r='4' fill='#14532d'/>
+<circle cx='1340' cy='1008' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='1008' r='4' fill='#14532d'/>
+<text x='634' y='1051' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#d9f99d' text-anchor='middle'>X</text>
+<circle cx='660' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='660' cy='1046' r='4' fill='#14532d'/>
+<circle cx='700' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='700' cy='1046' r='4' fill='#14532d'/>
+<circle cx='740' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='740' cy='1046' r='4' fill='#14532d'/>
+<circle cx='780' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='780' cy='1046' r='4' fill='#14532d'/>
+<circle cx='820' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='820' cy='1046' r='4' fill='#14532d'/>
+<circle cx='860' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='860' cy='1046' r='4' fill='#14532d'/>
+<circle cx='900' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='900' cy='1046' r='4' fill='#14532d'/>
+<circle cx='940' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='940' cy='1046' r='4' fill='#14532d'/>
+<circle cx='980' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='980' cy='1046' r='4' fill='#14532d'/>
+<circle cx='1020' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1020' cy='1046' r='4' fill='#14532d'/>
+<circle cx='1060' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1060' cy='1046' r='4' fill='#14532d'/>
+<circle cx='1100' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1100' cy='1046' r='4' fill='#14532d'/>
+<circle cx='1140' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1140' cy='1046' r='4' fill='#14532d'/>
+<circle cx='1180' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1180' cy='1046' r='4' fill='#14532d'/>
+<circle cx='1220' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1220' cy='1046' r='4' fill='#14532d'/>
+<circle cx='1260' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1260' cy='1046' r='4' fill='#14532d'/>
+<circle cx='1300' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1300' cy='1046' r='4' fill='#14532d'/>
+<circle cx='1340' cy='1046' r='9' fill='#e5e7eb' stroke='#9ca3af' stroke-width='1.5'/>
+<circle cx='1340' cy='1046' r='4' fill='#14532d'/>
+<text x='660' y='116' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#d62828' text-anchor='middle'>5 V</text>
+<text x='1340' y='116' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#1f2937' text-anchor='middle'>GND</text>
+<path d='M660,172 L660,210 L660,248 L660,286 L660,324 L660,362 L660,400 L660,438 L660,476 L660,514 L660,552 L660,590 L660,628 L660,666 L660,704 L660,742 L660,780 L660,818 L660,856 L660,894 L660,932 L660,970 L660,1008 L660,1046' fill='none' stroke='#d62828' stroke-width='9' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='660' cy='172' r='5' fill='#d62828'/>
+<circle cx='660' cy='210' r='5' fill='#d62828'/>
+<circle cx='660' cy='248' r='5' fill='#d62828'/>
+<circle cx='660' cy='286' r='5' fill='#d62828'/>
+<circle cx='660' cy='324' r='5' fill='#d62828'/>
+<circle cx='660' cy='362' r='5' fill='#d62828'/>
+<circle cx='660' cy='400' r='5' fill='#d62828'/>
+<circle cx='660' cy='438' r='5' fill='#d62828'/>
+<circle cx='660' cy='476' r='5' fill='#d62828'/>
+<circle cx='660' cy='514' r='5' fill='#d62828'/>
+<circle cx='660' cy='552' r='5' fill='#d62828'/>
+<circle cx='660' cy='590' r='5' fill='#d62828'/>
+<circle cx='660' cy='628' r='5' fill='#d62828'/>
+<circle cx='660' cy='666' r='5' fill='#d62828'/>
+<circle cx='660' cy='704' r='5' fill='#d62828'/>
+<circle cx='660' cy='742' r='5' fill='#d62828'/>
+<circle cx='660' cy='780' r='5' fill='#d62828'/>
+<circle cx='660' cy='818' r='5' fill='#d62828'/>
+<circle cx='660' cy='856' r='5' fill='#d62828'/>
+<circle cx='660' cy='894' r='5' fill='#d62828'/>
+<circle cx='660' cy='932' r='5' fill='#d62828'/>
+<circle cx='660' cy='970' r='5' fill='#d62828'/>
+<circle cx='660' cy='1008' r='5' fill='#d62828'/>
+<circle cx='660' cy='1046' r='5' fill='#d62828'/>
+<path d='M1340,172 L1340,210 L1340,248 L1340,286 L1340,324 L1340,362 L1340,400 L1340,438 L1340,476 L1340,514 L1340,552 L1340,590 L1340,628 L1340,666 L1340,704 L1340,742 L1340,780 L1340,818 L1340,856 L1340,894 L1340,932 L1340,970 L1340,1008 L1340,1046' fill='none' stroke='#1f2937' stroke-width='9' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='1340' cy='172' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='210' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='248' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='286' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='324' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='362' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='400' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='438' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='476' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='514' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='552' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='590' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='628' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='666' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='704' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='742' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='780' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='818' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='856' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='894' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='932' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='970' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='1008' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='1046' r='5' fill='#1f2937'/>
+<path d='M660,210 L700,210 L740,210' fill='none' stroke='#d62828' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='660' cy='210' r='5' fill='#d62828'/>
+<circle cx='700' cy='210' r='5' fill='#d62828'/>
+<circle cx='740' cy='210' r='5' fill='#d62828'/>
+<path d='M740,210 L740,248 L740,286 L740,324 L740,362 L740,400 L740,438' fill='none' stroke='#d62828' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='740' cy='210' r='5' fill='#d62828'/>
+<circle cx='740' cy='248' r='5' fill='#d62828'/>
+<circle cx='740' cy='286' r='5' fill='#d62828'/>
+<circle cx='740' cy='324' r='5' fill='#d62828'/>
+<circle cx='740' cy='362' r='5' fill='#d62828'/>
+<circle cx='740' cy='400' r='5' fill='#d62828'/>
+<circle cx='740' cy='438' r='5' fill='#d62828'/>
+<path d='M660,514 L700,514 L740,514' fill='none' stroke='#d62828' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='660' cy='514' r='5' fill='#d62828'/>
+<circle cx='700' cy='514' r='5' fill='#d62828'/>
+<circle cx='740' cy='514' r='5' fill='#d62828'/>
+<path d='M1140,438 L1140,476 L1140,514 L1140,552 L1140,590 L1140,628' fill='none' stroke='#d62828' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='1140' cy='438' r='5' fill='#d62828'/>
+<circle cx='1140' cy='476' r='5' fill='#d62828'/>
+<circle cx='1140' cy='514' r='5' fill='#d62828'/>
+<circle cx='1140' cy='552' r='5' fill='#d62828'/>
+<circle cx='1140' cy='590' r='5' fill='#d62828'/>
+<circle cx='1140' cy='628' r='5' fill='#d62828'/>
+<path d='M900,210 L900,172 L940,172 L980,172 L1020,172 L1060,172 L1100,172 L1140,172 L1180,172 L1220,172 L1260,172 L1300,172 L1340,172' fill='none' stroke='#1f2937' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='900' cy='210' r='5' fill='#1f2937'/>
+<circle cx='900' cy='172' r='5' fill='#1f2937'/>
+<circle cx='940' cy='172' r='5' fill='#1f2937'/>
+<circle cx='980' cy='172' r='5' fill='#1f2937'/>
+<circle cx='1020' cy='172' r='5' fill='#1f2937'/>
+<circle cx='1060' cy='172' r='5' fill='#1f2937'/>
+<circle cx='1100' cy='172' r='5' fill='#1f2937'/>
+<circle cx='1140' cy='172' r='5' fill='#1f2937'/>
+<circle cx='1180' cy='172' r='5' fill='#1f2937'/>
+<circle cx='1220' cy='172' r='5' fill='#1f2937'/>
+<circle cx='1260' cy='172' r='5' fill='#1f2937'/>
+<circle cx='1300' cy='172' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='172' r='5' fill='#1f2937'/>
+<path d='M900,210 L900,248 L900,286 L900,324 L900,362 L900,400' fill='none' stroke='#1f2937' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='900' cy='210' r='5' fill='#1f2937'/>
+<circle cx='900' cy='248' r='5' fill='#1f2937'/>
+<circle cx='900' cy='286' r='5' fill='#1f2937'/>
+<circle cx='900' cy='324' r='5' fill='#1f2937'/>
+<circle cx='900' cy='362' r='5' fill='#1f2937'/>
+<circle cx='900' cy='400' r='5' fill='#1f2937'/>
+<path d='M820,324 L860,324 L900,324' fill='none' stroke='#1f2937' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='820' cy='324' r='5' fill='#1f2937'/>
+<circle cx='860' cy='324' r='5' fill='#1f2937'/>
+<circle cx='900' cy='324' r='5' fill='#1f2937'/>
+<path d='M820,400 L860,400 L900,400' fill='none' stroke='#1f2937' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='820' cy='400' r='5' fill='#1f2937'/>
+<circle cx='860' cy='400' r='5' fill='#1f2937'/>
+<circle cx='900' cy='400' r='5' fill='#1f2937'/>
+<path d='M820,400 L820,438 L820,476 L820,514' fill='none' stroke='#1f2937' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='820' cy='400' r='5' fill='#1f2937'/>
+<circle cx='820' cy='438' r='5' fill='#1f2937'/>
+<circle cx='820' cy='476' r='5' fill='#1f2937'/>
+<circle cx='820' cy='514' r='5' fill='#1f2937'/>
+<path d='M1180,438 L1220,438 L1260,438 L1300,438 L1340,438' fill='none' stroke='#1f2937' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='1180' cy='438' r='5' fill='#1f2937'/>
+<circle cx='1220' cy='438' r='5' fill='#1f2937'/>
+<circle cx='1260' cy='438' r='5' fill='#1f2937'/>
+<circle cx='1300' cy='438' r='5' fill='#1f2937'/>
+<circle cx='1340' cy='438' r='5' fill='#1f2937'/>
+<path d='M1220,438 L1220,476 L1220,514 L1220,552' fill='none' stroke='#1f2937' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='1220' cy='438' r='5' fill='#1f2937'/>
+<circle cx='1220' cy='476' r='5' fill='#1f2937'/>
+<circle cx='1220' cy='514' r='5' fill='#1f2937'/>
+<circle cx='1220' cy='552' r='5' fill='#1f2937'/>
+<path d='M740,818 L740,856 L740,894 L740,932 L740,970 L740,1008 L740,1046' fill='none' stroke='#1f2937' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='740' cy='818' r='5' fill='#1f2937'/>
+<circle cx='740' cy='856' r='5' fill='#1f2937'/>
+<circle cx='740' cy='894' r='5' fill='#1f2937'/>
+<circle cx='740' cy='932' r='5' fill='#1f2937'/>
+<circle cx='740' cy='970' r='5' fill='#1f2937'/>
+<circle cx='740' cy='1008' r='5' fill='#1f2937'/>
+<circle cx='740' cy='1046' r='5' fill='#1f2937'/>
+<path d='M740,628 L780,628 L820,628' fill='none' stroke='#16a34a' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='740' cy='628' r='5' fill='#16a34a'/>
+<circle cx='780' cy='628' r='5' fill='#16a34a'/>
+<circle cx='820' cy='628' r='5' fill='#16a34a'/>
+<path d='M740,628 L740,666 L740,704 L740,742' fill='none' stroke='#16a34a' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='740' cy='628' r='5' fill='#16a34a'/>
+<circle cx='740' cy='666' r='5' fill='#16a34a'/>
+<circle cx='740' cy='704' r='5' fill='#16a34a'/>
+<circle cx='740' cy='742' r='5' fill='#16a34a'/>
+<path d='M900,742 L900,780 L900,818 L900,856 L900,894 L900,932 L900,970 L900,1008 L900,1046' fill='none' stroke='#15803d' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='900' cy='742' r='5' fill='#15803d'/>
+<circle cx='900' cy='780' r='5' fill='#15803d'/>
+<circle cx='900' cy='818' r='5' fill='#15803d'/>
+<circle cx='900' cy='856' r='5' fill='#15803d'/>
+<circle cx='900' cy='894' r='5' fill='#15803d'/>
+<circle cx='900' cy='932' r='5' fill='#15803d'/>
+<circle cx='900' cy='970' r='5' fill='#15803d'/>
+<circle cx='900' cy='1008' r='5' fill='#15803d'/>
+<circle cx='900' cy='1046' r='5' fill='#15803d'/>
+<path d='M1140,818 L1140,856 L1140,894 L1140,932' fill='none' stroke='#ea7a00' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='1140' cy='818' r='5' fill='#ea7a00'/>
+<circle cx='1140' cy='856' r='5' fill='#ea7a00'/>
+<circle cx='1140' cy='894' r='5' fill='#ea7a00'/>
+<circle cx='1140' cy='932' r='5' fill='#ea7a00'/>
+<path d='M820,1008 L820,1046' fill='none' stroke='#b91c1c' stroke-width='7' stroke-linejoin='round' stroke-linecap='round' opacity='0.85'/>
+<circle cx='820' cy='1008' r='5' fill='#b91c1c'/>
+<circle cx='820' cy='1046' r='5' fill='#b91c1c'/>
+<rect x='718' y='188' width='204' height='44' rx='4' fill='#22c55e' stroke='#14532d' stroke-width='2' opacity='0.93'/>
+<rect x='729' y='199' width='22' height='22' rx='3' fill='#d1d5db' stroke='#4b5563'/>
+<rect x='809' y='199' width='22' height='22' rx='3' fill='#d1d5db' stroke='#4b5563'/>
+<rect x='889' y='199' width='22' height='22' rx='3' fill='#d1d5db' stroke='#4b5563'/>
+<rect x='720.05' y='171' width='39.9' height='17' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='740' y='182' font-family='Helvetica, Arial, sans-serif' font-size='11' font-weight='bold' fill='#14532d' text-anchor='middle'>5V IN</text>
+<rect x='790.48' y='171' width='59.04' height='17' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='820' y='182' font-family='Helvetica, Arial, sans-serif' font-size='11' font-weight='bold' fill='#64748b' text-anchor='middle'>(unused)</text>
+<rect x='876.86' y='171' width='46.279999999999994' height='17' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='900' y='182' font-family='Helvetica, Arial, sans-serif' font-size='11' font-weight='bold' fill='#14532d' text-anchor='middle'>GND IN</text>
+<line x1='740' y1='324' x2='820' y2='324' stroke='#9ca3af' stroke-width='3'/>
+<circle cx='740' cy='324' r='4' fill='#6b7280'/>
+<circle cx='820' cy='324' r='4' fill='#6b7280'/>
+<circle cx='780.0' cy='324.0' r='17' fill='#1e3a8a' stroke='#0f172a' stroke-width='1.5'/>
+<rect x='787.0' y='310.0' width='6' height='28' fill='#cbd5e1'/>
+<line x1='820' y1='438' x2='740' y2='438' stroke='#9ca3af' stroke-width='3'/>
+<circle cx='820' cy='438' r='4' fill='#6b7280'/>
+<circle cx='740' cy='438' r='4' fill='#6b7280'/>
+<rect x='758.0' y='430.0' width='44' height='16' rx='3' fill='#111'/>
+<rect x='761.0' y='430.0' width='5' height='16' fill='#d1d5db'/>
+<rect x='718' y='492' width='204' height='44' rx='4' fill='#22c55e' stroke='#14532d' stroke-width='2' opacity='0.93'/>
+<rect x='729' y='503' width='22' height='22' rx='3' fill='#d1d5db' stroke='#4b5563'/>
+<rect x='809' y='503' width='22' height='22' rx='3' fill='#d1d5db' stroke='#4b5563'/>
+<rect x='889' y='503' width='22' height='22' rx='3' fill='#d1d5db' stroke='#4b5563'/>
+<rect x='707.29' y='535' width='65.41999999999999' height='17' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='740' y='546' font-family='Helvetica, Arial, sans-serif' font-size='11' font-weight='bold' fill='#14532d' text-anchor='middle'>RELAY DC+</text>
+<rect x='787.29' y='535' width='65.41999999999999' height='17' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='820' y='546' font-family='Helvetica, Arial, sans-serif' font-size='11' font-weight='bold' fill='#14532d' text-anchor='middle'>RELAY DC−</text>
+<rect x='870.48' y='535' width='59.04' height='17' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='900' y='546' font-family='Helvetica, Arial, sans-serif' font-size='11' font-weight='bold' fill='#14532d' text-anchor='middle'>RELAY NO</text>
+<rect x='718' y='606' width='204' height='44' rx='4' fill='#22c55e' stroke='#14532d' stroke-width='2' opacity='0.93'/>
+<rect x='729' y='617' width='22' height='22' rx='3' fill='#d1d5db' stroke='#4b5563'/>
+<rect x='809' y='617' width='22' height='22' rx='3' fill='#d1d5db' stroke='#4b5563'/>
+<rect x='889' y='617' width='22' height='22' rx='3' fill='#d1d5db' stroke='#4b5563'/>
+<rect x='707.67' y='651' width='52.66' height='17' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='734' y='662' font-family='Helvetica, Arial, sans-serif' font-size='11' font-weight='bold' fill='#14532d' text-anchor='middle'>THR GRN</text>
+<rect x='790.48' y='651' width='59.04' height='17' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='820' y='662' font-family='Helvetica, Arial, sans-serif' font-size='11' font-weight='bold' fill='#14532d' text-anchor='middle'>RELAY NC</text>
+<rect x='876.48' y='651' width='59.04' height='17' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='906' y='662' font-family='Helvetica, Arial, sans-serif' font-size='11' font-weight='bold' fill='#14532d' text-anchor='middle'>COMM GND</text>
+<rect x='958' y='272' width='244' height='180' rx='6' fill='#b91c1c' opacity='0.9'/>
+<text x='1080.0' y='334' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#fff' text-anchor='middle'>MCP4725</text>
+<text x='1080.0' y='352' font-family='Helvetica, Arial, sans-serif' font-size='10' font-weight='normal' fill='#fee2e2' text-anchor='middle'>pins on row H</text>
+<circle cx='980' cy='438' r='7' fill='#fbbf24'/>
+<text x='980' y='425' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>OUT</text>
+<circle cx='1020' cy='438' r='7' fill='#fbbf24'/>
+<text x='1020' y='425' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>GND</text>
+<circle cx='1060' cy='438' r='7' fill='#fbbf24'/>
+<text x='1060' y='425' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>SCL</text>
+<circle cx='1100' cy='438' r='7' fill='#fbbf24'/>
+<text x='1100' y='425' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>SDA</text>
+<circle cx='1140' cy='438' r='7' fill='#fbbf24'/>
+<text x='1140' y='425' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>VCC</text>
+<circle cx='1180' cy='438' r='7' fill='#fbbf24'/>
+<text x='1180' y='425' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>GND</text>
+<line x1='1140' y1='476' x2='1220' y2='476' stroke='#9ca3af' stroke-width='3'/>
+<circle cx='1140' cy='476' r='4' fill='#6b7280'/>
+<circle cx='1220' cy='476' r='4' fill='#6b7280'/>
+<circle cx='1180.0' cy='476.0' r='11' fill='#f59e0b' stroke='#92400e' stroke-width='1.5'/>
+<text x='1180.0' y='479.0' font-family='Helvetica, Arial, sans-serif' font-size='8' font-weight='bold' fill='#111' text-anchor='middle'>104</text>
+<line x1='1140' y1='514' x2='1220' y2='514' stroke='#9ca3af' stroke-width='3'/>
+<circle cx='1140' cy='514' r='4' fill='#6b7280'/>
+<circle cx='1220' cy='514' r='4' fill='#6b7280'/>
+<circle cx='1180.0' cy='514.0' r='12' fill='#1e3a8a' stroke='#0f172a' stroke-width='1.5'/>
+<rect x='1182.0' y='505.0' width='6' height='18' fill='#cbd5e1'/>
+<line x1='1140' y1='552' x2='1220' y2='552' stroke='#9ca3af' stroke-width='3'/>
+<circle cx='1140' cy='552' r='4' fill='#6b7280'/>
+<circle cx='1220' cy='552' r='4' fill='#6b7280'/>
+<circle cx='1180.0' cy='552.0' r='11' fill='#f59e0b' stroke='#92400e' stroke-width='1.5'/>
+<text x='1180.0' y='555.0' font-family='Helvetica, Arial, sans-serif' font-size='8' font-weight='bold' fill='#111' text-anchor='middle'>104</text>
+<rect x='1038' y='612' width='244' height='222' rx='6' fill='#1e40af' opacity='0.88'/>
+<text x='1160.0' y='714' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#fff' text-anchor='middle'>LEVEL SHIFTER</text>
+<text x='1160.0' y='732' font-family='Helvetica, Arial, sans-serif' font-size='11' font-weight='normal' fill='#dbeafe' text-anchor='middle'>HV row M · LV row R</text>
+<circle cx='1060' cy='628' r='7' fill='#fbbf24'/>
+<text x='1060' y='650' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>HV1</text>
+<circle cx='1060' cy='818' r='7' fill='#fbbf24'/>
+<text x='1060' y='805' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>LV1</text>
+<circle cx='1100' cy='628' r='7' fill='#fbbf24'/>
+<text x='1100' y='650' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>HV2</text>
+<circle cx='1100' cy='818' r='7' fill='#fbbf24'/>
+<text x='1100' y='805' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>LV2</text>
+<circle cx='1140' cy='628' r='7' fill='#fbbf24'/>
+<text x='1140' y='650' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>HV</text>
+<circle cx='1140' cy='818' r='7' fill='#fbbf24'/>
+<text x='1140' y='805' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>LV</text>
+<circle cx='1180' cy='628' r='7' fill='#fbbf24'/>
+<text x='1180' y='650' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>GND</text>
+<circle cx='1180' cy='818' r='7' fill='#fbbf24'/>
+<text x='1180' y='805' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>GND</text>
+<circle cx='1220' cy='628' r='7' fill='#fbbf24'/>
+<text x='1220' y='650' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>HV3</text>
+<circle cx='1220' cy='818' r='7' fill='#fbbf24'/>
+<text x='1220' y='805' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>LV3</text>
+<circle cx='1260' cy='628' r='7' fill='#fbbf24'/>
+<text x='1260' y='650' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>HV4</text>
+<circle cx='1260' cy='818' r='7' fill='#fbbf24'/>
+<text x='1260' y='805' font-family='Helvetica, Arial, sans-serif' font-size='9' font-weight='bold' fill='#fde68a' text-anchor='middle'>LV4</text>
+<line x1='740' y1='742' x2='900' y2='742' stroke='#9ca3af' stroke-width='3'/>
+<circle cx='740' cy='742' r='4' fill='#6b7280'/>
+<circle cx='900' cy='742' r='4' fill='#6b7280'/>
+<rect x='792.0' y='733.0' width='56' height='18' rx='8' fill='#e8d3a8' stroke='#92400e' stroke-width='1.5'/>
+<rect x='801.0' y='733.0' width='5' height='18' fill='#8b4513'/>
+<rect x='811.0' y='733.0' width='5' height='18' fill='#111'/>
+<rect x='821.0' y='733.0' width='5' height='18' fill='#f97316'/>
+<line x1='900' y1='780' x2='1020' y2='780' stroke='#9ca3af' stroke-width='3'/>
+<circle cx='900' cy='780' r='4' fill='#6b7280'/>
+<circle cx='1020' cy='780' r='4' fill='#6b7280'/>
+<rect x='938.0' y='772.0' width='44' height='16' rx='3' fill='#111'/>
+<rect x='974.0' y='772.0' width='5' height='16' fill='#d1d5db'/>
+<line x1='900' y1='818' x2='740' y2='818' stroke='#9ca3af' stroke-width='3'/>
+<circle cx='900' cy='818' r='4' fill='#6b7280'/>
+<circle cx='740' cy='818' r='4' fill='#6b7280'/>
+<rect x='792.0' y='809.0' width='56' height='18' rx='8' fill='#e8d3a8' stroke='#92400e' stroke-width='1.5'/>
+<rect x='801.0' y='809.0' width='5' height='18' fill='#dc2626'/>
+<rect x='811.0' y='809.0' width='5' height='18' fill='#dc2626'/>
+<rect x='821.0' y='809.0' width='5' height='18' fill='#f97316'/>
+<line x1='740' y1='894' x2='900' y2='894' stroke='#9ca3af' stroke-width='3'/>
+<circle cx='740' cy='894' r='4' fill='#6b7280'/>
+<circle cx='900' cy='894' r='4' fill='#6b7280'/>
+<rect x='798.0' y='886.0' width='44' height='16' rx='3' fill='#111'/>
+<rect x='834.0' y='886.0' width='5' height='16' fill='#d1d5db'/>
+<line x1='900' y1='932' x2='740' y2='932' stroke='#9ca3af' stroke-width='3'/>
+<circle cx='900' cy='932' r='4' fill='#6b7280'/>
+<circle cx='740' cy='932' r='4' fill='#6b7280'/>
+<circle cx='820.0' cy='932.0' r='11' fill='#f59e0b' stroke='#92400e' stroke-width='1.5'/>
+<text x='820.0' y='935.0' font-family='Helvetica, Arial, sans-serif' font-size='8' font-weight='bold' fill='#111' text-anchor='middle'>104</text>
+<line x1='660' y1='1008' x2='820' y2='1008' stroke='#9ca3af' stroke-width='3'/>
+<circle cx='660' cy='1008' r='4' fill='#6b7280'/>
+<circle cx='820' cy='1008' r='4' fill='#6b7280'/>
+<rect x='718.0' y='1000.0' width='44' height='16' rx='3' fill='#111'/>
+<rect x='754.0' y='1000.0' width='5' height='16' fill='#d1d5db'/>
+<path d='M1140,552 L1092,552 L1092,594 L660,594' fill='none' stroke='#fff' stroke-width='9' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M1140,552 L1092,552 L1092,594 L660,594' fill='none' stroke='#d62828' stroke-width='4' stroke-linejoin='round' stroke-linecap='round' stroke-dasharray='10 4'/>
+<circle cx='1140' cy='552' r='6' fill='#d62828' stroke='#fff' stroke-width='1.5'/>
+<circle cx='660' cy='594' r='6' fill='#d62828' stroke='#fff' stroke-width='1.5'/>
+<path d='M1180,628 L1180,590 L1300,590 L1300,590 L1340,590' fill='none' stroke='#fff' stroke-width='9' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M1180,628 L1180,590 L1300,590 L1300,590 L1340,590' fill='none' stroke='#1f2937' stroke-width='4' stroke-linejoin='round' stroke-linecap='round' stroke-dasharray='10 4'/>
+<circle cx='1180' cy='628' r='6' fill='#1f2937' stroke='#fff' stroke-width='1.5'/>
+<circle cx='1340' cy='590' r='6' fill='#1f2937' stroke='#fff' stroke-width='1.5'/>
+<path d='M1100,438 Q1050.0,524.0 1060,628' fill='none' stroke='#fff' stroke-width='9' stroke-linecap='round'/>
+<path d='M1100,438 Q1050.0,524.0 1060,628' fill='none' stroke='#1d4ed8' stroke-width='4' stroke-linecap='round' stroke-dasharray='10 4'/>
+<circle cx='1100' cy='438' r='6' fill='#1d4ed8' stroke='#fff' stroke-width='1.5'/>
+<circle cx='1060' cy='628' r='6' fill='#1d4ed8' stroke='#fff' stroke-width='1.5'/>
+<path d='M1060,438 Q1110.0,524.0 1100,628' fill='none' stroke='#fff' stroke-width='9' stroke-linecap='round'/>
+<path d='M1060,438 Q1110.0,524.0 1100,628' fill='none' stroke='#7c3aed' stroke-width='4' stroke-linecap='round' stroke-dasharray='10 4'/>
+<circle cx='1060' cy='438' r='6' fill='#7c3aed' stroke='#fff' stroke-width='1.5'/>
+<circle cx='1100' cy='628' r='6' fill='#7c3aed' stroke='#fff' stroke-width='1.5'/>
+<path d='M980,438 L980,482 L914,482 L914,500 L900,500 L900,514' fill='none' stroke='#fff' stroke-width='9' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M980,438 L980,482 L914,482 L914,500 L900,500 L900,514' fill='none' stroke='#0891b2' stroke-width='4' stroke-linejoin='round' stroke-linecap='round' stroke-dasharray='10 4'/>
+<circle cx='980' cy='438' r='6' fill='#0891b2' stroke='#fff' stroke-width='1.5'/>
+<circle cx='900' cy='514' r='6' fill='#0891b2' stroke='#fff' stroke-width='1.5'/>
+<path d='M900,628 L950,628 L950,414 L900,414 L900,400' fill='none' stroke='#fff' stroke-width='9' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M900,628 L950,628 L950,414 L900,414 L900,400' fill='none' stroke='#1f2937' stroke-width='4' stroke-linejoin='round' stroke-linecap='round' stroke-dasharray='10 4'/>
+<circle cx='900' cy='628' r='6' fill='#1f2937' stroke='#fff' stroke-width='1.5'/>
+<circle cx='900' cy='400' r='6' fill='#1f2937' stroke='#fff' stroke-width='1.5'/>
+<path d='M740,818 L706,818 L706,552 L860,552 L860,400 L860,400' fill='none' stroke='#fff' stroke-width='9' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M740,818 L706,818 L706,552 L860,552 L860,400 L860,400' fill='none' stroke='#1f2937' stroke-width='4' stroke-linejoin='round' stroke-linecap='round' stroke-dasharray='10 4'/>
+<circle cx='740' cy='818' r='6' fill='#1f2937' stroke='#fff' stroke-width='1.5'/>
+<circle cx='860' cy='400' r='6' fill='#1f2937' stroke='#fff' stroke-width='1.5'/>
+<path d='M1020,780 L1020,900 L1126,900 L1126,932 L1140,932' fill='none' stroke='#fff' stroke-width='9' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M1020,780 L1020,900 L1126,900 L1126,932 L1140,932' fill='none' stroke='#ea7a00' stroke-width='4' stroke-linejoin='round' stroke-linecap='round' stroke-dasharray='10 4'/>
+<circle cx='1020' cy='780' r='6' fill='#ea7a00' stroke='#fff' stroke-width='1.5'/>
+<circle cx='1140' cy='932' r='6' fill='#ea7a00' stroke='#fff' stroke-width='1.5'/>
+<path d='M1140,932 L1140,970 L980,970 L980,1046 L980,1046' fill='none' stroke='#fff' stroke-width='9' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M1140,932 L1140,970 L980,970 L980,1046 L980,1046' fill='none' stroke='#ea7a00' stroke-width='4' stroke-linejoin='round' stroke-linecap='round' stroke-dasharray='10 4'/>
+<circle cx='1140' cy='932' r='6' fill='#ea7a00' stroke='#fff' stroke-width='1.5'/>
+<circle cx='980' cy='1046' r='6' fill='#ea7a00' stroke='#fff' stroke-width='1.5'/>
+<path d='M1060,818 L1048,832 L1048,1016 L1060,1016 L1060,1046' fill='none' stroke='#fff' stroke-width='9' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M1060,818 L1048,832 L1048,1016 L1060,1016 L1060,1046' fill='none' stroke='#1d4ed8' stroke-width='4' stroke-linejoin='round' stroke-linecap='round' stroke-dasharray='10 4'/>
+<circle cx='1060' cy='818' r='6' fill='#1d4ed8' stroke='#fff' stroke-width='1.5'/>
+<circle cx='1060' cy='1046' r='6' fill='#1d4ed8' stroke='#fff' stroke-width='1.5'/>
+<path d='M1100,818 L1112,832 L1112,1000 L1140,1000 L1140,1046' fill='none' stroke='#fff' stroke-width='9' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M1100,818 L1112,832 L1112,1000 L1140,1000 L1140,1046' fill='none' stroke='#7c3aed' stroke-width='4' stroke-linejoin='round' stroke-linecap='round' stroke-dasharray='10 4'/>
+<circle cx='1100' cy='818' r='6' fill='#7c3aed' stroke='#fff' stroke-width='1.5'/>
+<circle cx='1140' cy='1046' r='6' fill='#7c3aed' stroke='#fff' stroke-width='1.5'/>
+<rect x='728' y='1034' width='24' height='24' rx='3' fill='#1f2937' stroke='#fff' stroke-width='2'/>
+<text x='740' y='1051' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#fff' text-anchor='middle'>2</text>
+<rect x='808' y='1034' width='24' height='24' rx='3' fill='#b91c1c' stroke='#fff' stroke-width='2'/>
+<text x='820' y='1051' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#fff' text-anchor='middle'>1</text>
+<rect x='888' y='1034' width='24' height='24' rx='3' fill='#15803d' stroke='#fff' stroke-width='2'/>
+<text x='900' y='1051' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#fff' text-anchor='middle'>6</text>
+<rect x='968' y='1034' width='24' height='24' rx='3' fill='#ea7a00' stroke='#fff' stroke-width='2'/>
+<text x='980' y='1051' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#fff' text-anchor='middle'>3</text>
+<rect x='1048' y='1034' width='24' height='24' rx='3' fill='#1d4ed8' stroke='#fff' stroke-width='2'/>
+<text x='1060' y='1051' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#fff' text-anchor='middle'>4</text>
+<rect x='1128' y='1034' width='24' height='24' rx='3' fill='#7c3aed' stroke='#fff' stroke-width='2'/>
+<text x='1140' y='1051' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#fff' text-anchor='middle'>5</text>
+<rect x='1386' y='165' width='390.79999999999995' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='177' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#1f2937' text-anchor='start'>Row A, columns 7–18: GND trail from TB1 to the GND rail</text>
+<rect x='1386' y='203' width='307.28' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='215' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#14532d' text-anchor='start'>TB1: 5V IN (B3) · unused (B5) · GND IN (B7)</text>
+<rect x='1386' y='241' width='369.91999999999996' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='253' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#111' text-anchor='start'>Column 3, rows B–H = 5 V.  Column 7, rows B–G = GND.</text>
+<rect x='1386' y='317' width='328.15999999999997' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='329' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#1e3a8a' text-anchor='start'>470 µF: + leg E3, stripe leg E5 (E5–E7 to GND)</text>
+<rect x='1386' y='431' width='369.91999999999996' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='443' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#111' text-anchor='start'>5.6 V zener H5 → H3, stripe in H3 (stand it upright)</text>
+<rect x='1386' y='469' width='321.2' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='481' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#92400e' text-anchor='start'>DAC caps: 100 nF I13–I15, 10 µF J13 (+) – J15</text>
+<rect x='1386' y='507' width='369.91999999999996' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='519' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#14532d' text-anchor='start'>TB2: RELAY DC+ (J3) · RELAY DC− (J5) · RELAY NO (J7)</text>
+<rect x='1386' y='545' width='411.67999999999995' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='557' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#92400e' text-anchor='start'>Shifter cap: 100 nF K13–K15.  Column 14 stays EMPTY (gap).</text>
+<rect x='1386' y='583' width='356.0' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='595' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#111' text-anchor='start'>Wires: K13 → 5 V rail · shifter GND M14 → GND rail</text>
+<rect x='1386' y='621' width='397.76' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='633' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#14532d' text-anchor='start'>TB3: THROTTLE GREEN (M3) · RELAY NC (M5) · COMM GND (M7)</text>
+<rect x='1386' y='659' width='397.76' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='671' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#1d4ed8' text-anchor='start'>I2C wires: DAC SDA H12 → HV1 M11 · DAC SCL H11 → HV2 M12</text>
+<rect x='1386' y='697' width='474.32' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='709' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#0891b2' text-anchor='start'>DAC OUT H9 → TB2 NO (J7).  DAC GND H10 and LV GND R14: leave empty.</text>
+<rect x='1386' y='735' width='230.71999999999997' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='747' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#92400e' text-anchor='start'>10 kΩ P3–P7 (brown-black-orange)</text>
+<rect x='1386' y='773' width='362.96' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='785' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#111' text-anchor='start'>1N5817 Q7 → Q10, stripe Q10; wire Q10 → 3.3 V (U13)</text>
+<rect x='1386' y='811' width='342.08' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='823' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#92400e' text-anchor='start'>22 kΩ R7–R3 (red-red-orange); wire R3 → GND (G6)</text>
+<rect x='1386' y='849' width='362.96' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='861' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#15803d' text-anchor='start'>Sense node = column 7, rows P–X (cable pad 6 at X7)</text>
+<rect x='1386' y='887' width='376.88' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='899' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#111' text-anchor='start'>1N5817 T3 → T7, stripe T7.   100 nF U7–U3 (bend legs)</text>
+<rect x='1386' y='925' width='397.76' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='937' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#ea7a00' text-anchor='start'>3.3 V: LV (R13) down to U13, wire U13 → cable pad 3 (X9)</text>
+<rect x='1386' y='1001' width='446.47999999999996' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='1013' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#b91c1c' text-anchor='start'>1N5817 W1 → W5, stripe W5 (feeds cable pad 1 = 5 V to the dash)</text>
+<rect x='1386' y='1039' width='481.28' height='18' rx='3' fill='#ffffff' opacity='0.95'/>
+<text x='1390' y='1051' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#0f172a' text-anchor='start'>Cable pads, row X: X5=1 (5V) X3=2 (GND) X9=3 (3.3V) X11=4 X13=5 X7=6</text>
+<rect x='40' y='130' width='420' height='330' rx='10' fill='#f8fafc' stroke='#334155' stroke-width='2.5'/>
+<text x='250.0' y='154' font-family='Helvetica, Arial, sans-serif' font-size='16' font-weight='bold' fill='#0f172a' text-anchor='middle'>OFF-BOARD CONNECTIONS</text>
+<text x='56' y='176' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#d62828' text-anchor='start'>Buck OUT+ → TB1 5V IN · OUT− → TB1 GND IN</text>
+<text x='56' y='204' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#7f1d1d' text-anchor='start'>Buck IN+ ← 2 A fuse ← pack + · IN− ← pack −</text>
+<text x='56' y='232' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#16a34a' text-anchor='start'>Throttle GREEN → TB3 THR GRN</text>
+<text x='56' y='260' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#111' text-anchor='start'>Throttle RED/BLACK → controller 5 V/GND</text>
+<text x='56' y='288' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#14532d' text-anchor='start'>Relay DC+, DC−, NO → TB2 · NC → TB3</text>
+<text x='56' y='316' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#0f766e' text-anchor='start'>Relay COM → controller throttle SIGNAL</text>
+<text x='56' y='344' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#1f2937' text-anchor='start'>Comm GND → TB3 COMM GND · comm 5 V: open</text>
+<text x='56' y='372' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#d62828' text-anchor='start'>No comm cable? Throttle BLACK → TB3 COMM GND</text>
+<text x='56' y='400' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#db2777' text-anchor='start'>Cable 7 → comm TX · 8 → comm RX (not on board)</text>
+<text x='56' y='428' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#a16207' text-anchor='start'>Cable 9 (RELAY EN) → relay IN (not on board)</text>
+<rect x='40' y='490' width='420' height='450' rx='10' fill='#eff6ff' stroke='#1d4ed8' stroke-width='2.5'/>
+<text x='250.0' y='514' font-family='Helvetica, Arial, sans-serif' font-size='16' font-weight='bold' fill='#0f172a' text-anchor='middle'>BUILD ORDER</text>
+<text x='56' y='540' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>1. Rails: bare wire down the back of</text>
+<text x='56' y='568' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>    column 1 (5 V) and column 18 (GND).</text>
+<text x='56' y='596' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>2. Female header strips: DAC row H 9–14,</text>
+<text x='56' y='624' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>    shifter rows M and R, columns 11–16.</text>
+<text x='56' y='652' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>3. Screw terminals TB1, TB2, TB3.</text>
+<text x='56' y='680' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>4. Caps, zener, diodes, resistors.</text>
+<text x='56' y='708' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>5. Solid trails, one net at a time.</text>
+<text x='56' y='736' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>6. Insulated wires (dashed).</text>
+<text x='56' y='764' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>7. Beep test before any power:</text>
+<text x='56' y='792' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>    column 1 ↔ column 18: NO beep</text>
+<text x='56' y='820' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>    column 13 ↔ column 15: NO beep</text>
+<text x='56' y='848' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>    column 3 rows M–P ↔ R–X: NO beep</text>
+<text x='56' y='876' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>8. Plug in DAC + shifter, set the buck to</text>
+<text x='56' y='904' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>    5.1 V, then connect it.</text>
+<rect x='40' y='970' width='420' height='150' rx='10' fill='#f8fafc' stroke='#334155' stroke-width='2.5'/>
+<text x='250.0' y='994' font-family='Helvetica, Arial, sans-serif' font-size='16' font-weight='bold' fill='#0f172a' text-anchor='middle'>NOT USED</text>
+<text x='56' y='1018' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#0f172a' text-anchor='start'>Red jumper caps · 2-pin terminal · small 30×70 board</text>
+<text x='56' y='1044' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#0f172a' text-anchor='start'>TB1 middle screw (B5) stays empty on purpose:</text>
+<text x='56' y='1068' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#0f172a' text-anchor='start'>it keeps 5 V and GND apart.</text>
+</svg>

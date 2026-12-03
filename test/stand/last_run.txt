@@ -1,0 +1,201 @@
+0. Before the DAC is proven at boot (relay off): what does the controller get?
+   relay 0, controller sees 4.20 V (RAW: stock path during boot - architecture limit)
+1. Power-up with throttle held open -> must stay idle until released
+   out 0.85 V while held
+   after release and twist: 3.85 V
+1b. Full twist at 4.40 V must NOT fault
+   out 3.85 V
+2. Throttle signal pulled to 5 V (broken throttle ground) - ADC saturates at 3.1 V
+   out 0.85 V
+   recovered after release: 2.44 V
+3. Governor on, cut 26: full throttle at various angles
+   pitch  0.0 -> 3.85 V
+   pitch 15.0 -> 3.85 V
+   pitch 16.0 -> 3.85 V
+   pitch 20.0 -> 0.85 V
+   pitch 25.0 -> 0.85 V
+   pitch 25.9 -> 0.85 V
+   pitch 26.0 -> 0.85 V
+   pitch 40.0 -> 0.85 V
+4. Angle sensor stops updating (gov on)
+   before 2.85 V, IMU frozen -> 0.85 V
+   NaN angle -> 0.85 V
+5. Guard trip (loop stalled) -> idle until release
+   after stall, still holding: 0.85 V
+   released and twisted: 2.85 V
+6. DAC stops answering -> relay off; DAC back -> idle until release
+   relay 0 -> controller sees RAW rider throttle 3.00 V (stock path, governor bypassed)
+   DAC back: relay 1 out 0.85 V
+8. Look-ahead + gradual return (gov on, cut 25, throttle pinned)
+   FAST pop 60 deg/s: trimming starts at 14.4 deg, full cut at 19.2 deg (cutoff 25)
+   front DROPS to 0 with throttle pinned: back to 90% power after 0.43 s (was instant)
+   SLOW lift 10 deg/s: trimming starts at 20.1 deg, full cut at 25.0 deg
+   re-rise during return: 3.85 V -> 1.67 V (cutting stays instant)
+   inside the zone, front sinks 22->18 deg: 2.77 V -> 3.85 V in 10 ms (feathering responds instantly)
+   roll off then twist again after a cut: 3.85 V immediately (full pop available)
+9. REPRO: riding level, throttle pinned, frame vibration +/-1.5 deg (gov on, cut 25)
+   samples below full power: 0 of 500 (min 3.85 V)
+10. REPRO: front lands after a short pop, bounces, throttle pinned
+   time to full power after landing: 0 ms
+11. Cutoff set LOW (10 deg): level riding with frame at +3 deg, throttle pinned
+   output 3.85 V (full = 3.85)
+12. Controller Throttle High = 3.2 V (this FarDriver): full twist must stay under it
+   full twist (hall 4.68 V) -> DAC 3.15 V (Throttle High 3.20)
+13. Dash BYPASS: relay off, controller gets the rider's raw throttle
+   bypass: relay 0, controller sees 4.10 V (raw)
+   bypass off, throttle still held: relay 1 out 0.85 V (idle until release)
+   released and twisted: 3.77 V
+14. REPLAY ride_0007 pops (cut 25, throttle held pinned): where does the dash trim / cut?
+   78s snap (peak 62.8)       trim starts  17.5 deg, full cut  20.6 deg
+   104s snap (peak 62.2)      trim starts  15.9 deg, full cut  20.8 deg
+   45s easy pop (peak 23)     trim starts  19.2 deg, full cut  -1.0 deg
+   144s easy pop (peak 20.8)  trim starts  19.9 deg, full cut  -1.0 deg
+15. WHEELIE HOLD on a simulated bike (target 15, cutoff 25, throttle pinned)
+   nominal            peak  20.5  then holds  15.2 +/-  3.0 deg (min   9.3)
+   strong motor       peak  26.2  then holds  15.9 +/-  5.0 deg (min   8.4)
+   weak motor         peak  13.9  then holds  12.5 +/-  1.4 deg (min   9.0)
+   slow controller    peak  19.8  then holds   9.5 +/-  7.2 deg (min   0.0)  LANDED
+   heavier front      peak  17.1  then holds  14.8 +/-  1.6 deg (min  10.2)
+   balance pt 60      peak  22.2  then holds  15.5 +/-  3.3 deg (min   8.4)
+16. 45 DEG CEILING, replaying every logged pop (governor OFF, so only the ceiling acts):
+   ride5 274s (82)    real peak  82.3 -> ceiling cuts at 23.3 deg
+   ride7 78s (63)     real peak  62.8 -> ceiling cuts at 21.2 deg
+   ride7 104s (62)    real peak  62.2 -> ceiling cuts at 23.3 deg
+   ride8 322s (56)    real peak  56.5 -> ceiling cuts at 22.1 deg
+   ride8 340s (54)    real peak  53.7 -> ceiling cuts at 22.5 deg
+   ride8 216s (37)    real peak  37.4 -> ceiling cuts at 24.9 deg
+   ride7 45s (23)     real peak  23.0 -> ceiling cuts at never (left alone)
+   ride7 144s (21)    real peak  20.8 -> ceiling cuts at never (left alone)
+17. LIMIT: front sinks mid-air (from 24 to 8 deg) with throttle pinned after a trim
+   at 24 deg: 0.85 V, sunk to 8 deg in 160 ms: 3.85 V (instant catch, no ramp)
+   landed after a full cut path: right away 3.85 V, 0.25 s later 3.85 V
+8. STAND TEST power: only during a run (standCut clear) and only with the grip RELEASED
+   armed, not spinning (cut), grip released: 0.85 V (must idle)
+   SPIN, grip released: 1.82 V (expect 1.82)
+   rider twists to 2.5 V: test off, out 0.85 V
+   after release + twist: 2.02 V (normal throttle)
+   loop() never cuts (stalled): power lasted 800 ms, standCut now 1
+   front lifts 6 deg: test off, out 0.85 V
+7. Random torture: 200k steps, output must never exceed the rider's own request
+   violations while relay on: 0
+   steps on the STOCK path (DAC dead, governor bypassed): 0 of 200000
+
+ALL CHECKS PASSED
+A0. STAND x6 preset 20% -> cut 2000 rpm, hands off the throttle
+   finished 1, longest power burst 7010 ms, power outside SPIN 0 ticks
+A1. STAND x6 preset 20% -> cut 3000 rpm, hands off the throttle
+     [ 110.03s] AUTO TEST: START max 20% throttle, 8 runs (3 coast, 1 ramp, 4 dip), target 3000 rpm, Acc/Dec per controller
+     TOAST: AUTO TEST: WHEEL OFF GROUND. HANDS OFF THE THROTTLE. BRAKE OR STOP = KILL
+     [ 112.04s] AUTO TEST: run 1/8 COAST - SPIN (max 20%)
+     [ 114.31s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 119.93s] AUTO TEST: run 1/8 COAST RESULT: peak 3081 rpm, cut at 3081 rpm (reached 3081 rpm after 4.7 s), stopped in 2.20 s (1400 rpm/s), 1000 rpm -> stop 0.88 s, spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     CSV HDR: mode,kind,run,power_pct,acc,dec,brake_cur,max_brake_cur,brake_cfg,regen_curve,peak_rpm,peak_mph,cut_rpm,stopped,stop_s,rpm_per_s,brake_react_s,stop_ft,total_ft,spin_A,regen_peak_A,v_start,v_max,target_rpm,ref_rpm,from_ref_s,cut_reason
+     CSV: STAND,COAST,1,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3081,42.8,3081,1,2.20,1400,,,,0.0,-3.0,77.0,77.0,3000,1000,0.88,reached 3081 rpm after 4.7 s
+     [ 123.94s] AUTO TEST: run 2/8 COAST - SPIN (max 20%)
+     [ 126.19s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 131.81s] AUTO TEST: run 2/8 COAST RESULT: peak 3004 rpm, cut at 3004 rpm (reached 3004 rpm after 4.7 s), stopped in 2.20 s (1365 rpm/s), 1000 rpm -> stop 0.88 s, spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     CSV: STAND,COAST,2,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,41.8,3004,1,2.20,1365,,,,0.0,-3.0,77.0,77.0,3000,1000,0.88,reached 3004 rpm after 4.7 s
+     [ 135.82s] AUTO TEST: run 3/8 COAST - SPIN (max 20%)
+     [ 138.07s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 143.69s] AUTO TEST: run 3/8 COAST RESULT: peak 3004 rpm, cut at 3004 rpm (reached 3004 rpm after 4.7 s), stopped in 2.20 s (1365 rpm/s), 1000 rpm -> stop 0.88 s, spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     CSV: STAND,COAST,3,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,41.8,3004,1,2.20,1365,,,,0.0,-3.0,77.0,77.0,3000,1000,0.88,reached 3004 rpm after 4.7 s
+     [ 147.70s] AUTO TEST: run 4/8 RAMP - SPIN (max 20%)
+     [ 149.95s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 155.37s] AUTO TEST: RAMP throttle reached 0 at 1534 rpm
+     [ 159.97s] AUTO TEST: run 4/8 RAMP RESULT: peak 3004 rpm, cut at 3004 rpm (reached 3004 rpm after 4.7 s), stopped in 6.60 s (455 rpm/s), 1000 rpm -> stop 2.64 s, NO REGEN SEEN, spin draw 0.0 A, regen peak 0.0 A, volts 77.0 -> 77.0
+     CSV: STAND,RAMP,4,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,41.8,3004,1,6.60,455,,,,0.0,0.0,77.0,77.0,3000,1000,2.64,reached 3004 rpm after 4.7 s / no regen seen
+     [ 163.98s] AUTO TEST: run 5/8 PULSE - SPIN (max 20%)
+     [ 166.23s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 168.90s] AUTO TEST: PULSE 1: idle for 0.25 s: wheel 3004 -> 2581 rpm (1692 rpm/s slowing), battery current min -3.0 A
+     [ 169.31s] AUTO TEST: PULSE 1: wheel speeding up again 0.41 s after the pulse (throttle 4.6%)
+     [ 170.25s] AUTO TEST: PULSE 2: idle for 0.50 s: wheel 3006 -> 2199 rpm (1614 rpm/s slowing), battery current min -3.0 A
+     [ 170.63s] AUTO TEST: PULSE 2: wheel speeding up again 0.38 s after the pulse (throttle 4.6%)
+     [ 172.73s] AUTO TEST: PULSE 3: idle for 1.00 s: wheel 3171 -> 1566 rpm (1605 rpm/s slowing), battery current min -3.0 A
+     [ 173.05s] AUTO TEST: PULSE 3: wheel speeding up again 0.32 s after the pulse (throttle 4.6%)
+     [ 176.31s] AUTO TEST: PULSE 4: idle for 1.50 s: wheel 3253 -> 896 rpm (1571 rpm/s slowing), battery current min -3.0 A
+     [ 178.01s] AUTO TEST: run 5/8 PULSE RESULT: peak 3004 rpm, cut at 896 rpm (reached 3004 rpm after 4.7 s), stopped in 0.70 s (1280 rpm/s), from 1000 rpm: n/a, pulses 0.25/0.5/1.0/1.5 s slowing 1692/1614/1605/1571 rpm/s (rpm 3004>2581 3006>2199 3171>1566 3253>896), spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     CSV: STAND,PULSE,5,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,41.8,896,1,0.70,1280,,,,0.0,-3.0,77.0,77.0,3000,1000,,reached 3004 rpm after 4.7 s / pulse rpm/s 1692 1614 1605 1571
+     [ 182.02s] AUTO TEST: run 6/8 PULSE - SPIN (max 20%)
+     [ 184.27s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 186.94s] AUTO TEST: PULSE 1: idle for 0.25 s: wheel 3004 -> 2581 rpm (1692 rpm/s slowing), battery current min -3.0 A
+     [ 187.35s] AUTO TEST: PULSE 1: wheel speeding up again 0.41 s after the pulse (throttle 4.6%)
+     [ 188.29s] AUTO TEST: PULSE 2: idle for 0.50 s: wheel 3006 -> 2199 rpm (1614 rpm/s slowing), battery current min -3.0 A
+     [ 188.67s] AUTO TEST: PULSE 2: wheel speeding up again 0.38 s after the pulse (throttle 4.6%)
+     [ 190.77s] AUTO TEST: PULSE 3: idle for 1.00 s: wheel 3171 -> 1566 rpm (1605 rpm/s slowing), battery current min -3.0 A
+     [ 191.09s] AUTO TEST: PULSE 3: wheel speeding up again 0.32 s after the pulse (throttle 4.6%)
+     [ 194.35s] AUTO TEST: PULSE 4: idle for 1.50 s: wheel 3253 -> 896 rpm (1571 rpm/s slowing), battery current min -3.0 A
+     [ 196.05s] AUTO TEST: run 6/8 PULSE RESULT: peak 3004 rpm, cut at 896 rpm (reached 3004 rpm after 4.7 s), stopped in 0.70 s (1280 rpm/s), from 1000 rpm: n/a, pulses 0.25/0.5/1.0/1.5 s slowing 1692/1614/1605/1571 rpm/s (rpm 3004>2581 3006>2199 3171>1566 3253>896), spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     CSV: STAND,PULSE,6,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,41.8,896,1,0.70,1280,,,,0.0,-3.0,77.0,77.0,3000,1000,,reached 3004 rpm after 4.7 s / pulse rpm/s 1692 1614 1605 1571
+     [ 200.06s] AUTO TEST: run 7/8 PULSE - SPIN (max 20%)
+     [ 202.31s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 204.98s] AUTO TEST: PULSE 1: idle for 0.25 s: wheel 3004 -> 2581 rpm (1692 rpm/s slowing), battery current min -3.0 A
+     [ 205.39s] AUTO TEST: PULSE 1: wheel speeding up again 0.41 s after the pulse (throttle 4.6%)
+     [ 206.33s] AUTO TEST: PULSE 2: idle for 0.50 s: wheel 3006 -> 2199 rpm (1614 rpm/s slowing), battery current min -3.0 A
+     [ 206.71s] AUTO TEST: PULSE 2: wheel speeding up again 0.38 s after the pulse (throttle 4.6%)
+     [ 208.81s] AUTO TEST: PULSE 3: idle for 1.00 s: wheel 3171 -> 1566 rpm (1605 rpm/s slowing), battery current min -3.0 A
+     [ 209.13s] AUTO TEST: PULSE 3: wheel speeding up again 0.32 s after the pulse (throttle 4.6%)
+     [ 212.39s] AUTO TEST: PULSE 4: idle for 1.50 s: wheel 3253 -> 896 rpm (1571 rpm/s slowing), battery current min -3.0 A
+     [ 214.09s] AUTO TEST: run 7/8 PULSE RESULT: peak 3004 rpm, cut at 896 rpm (reached 3004 rpm after 4.7 s), stopped in 0.70 s (1280 rpm/s), from 1000 rpm: n/a, pulses 0.25/0.5/1.0/1.5 s slowing 1692/1614/1605/1571 rpm/s (rpm 3004>2581 3006>2199 3171>1566 3253>896), spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     CSV: STAND,PULSE,7,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,41.8,896,1,0.70,1280,,,,0.0,-3.0,77.0,77.0,3000,1000,,reached 3004 rpm after 4.7 s / pulse rpm/s 1692 1614 1605 1571
+     [ 218.10s] AUTO TEST: run 8/8 PULSE - SPIN (max 20%)
+     [ 220.35s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 223.02s] AUTO TEST: PULSE 1: idle for 0.25 s: wheel 3004 -> 2581 rpm (1692 rpm/s slowing), battery current min -3.0 A
+     [ 223.43s] AUTO TEST: PULSE 1: wheel speeding up again 0.41 s after the pulse (throttle 4.6%)
+     [ 224.37s] AUTO TEST: PULSE 2: idle for 0.50 s: wheel 3006 -> 2199 rpm (1614 rpm/s slowing), battery current min -3.0 A
+     [ 224.75s] AUTO TEST: PULSE 2: wheel speeding up again 0.38 s after the pulse (throttle 4.6%)
+     [ 226.85s] AUTO TEST: PULSE 3: idle for 1.00 s: wheel 3171 -> 1566 rpm (1605 rpm/s slowing), battery current min -3.0 A
+     [ 227.17s] AUTO TEST: PULSE 3: wheel speeding up again 0.32 s after the pulse (throttle 4.6%)
+     [ 230.43s] AUTO TEST: PULSE 4: idle for 1.50 s: wheel 3253 -> 896 rpm (1571 rpm/s slowing), battery current min -3.0 A
+     [ 232.13s] AUTO TEST: run 8/8 PULSE RESULT: peak 3004 rpm, cut at 896 rpm (reached 3004 rpm after 4.7 s), stopped in 0.70 s (1280 rpm/s), from 1000 rpm: n/a, pulses 0.25/0.5/1.0/1.5 s slowing 1692/1614/1605/1571 rpm/s (rpm 3004>2581 3006>2199 3171>1566 3253>896), spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     CSV: STAND,PULSE,8,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,41.8,896,1,0.70,1280,,,,0.0,-3.0,77.0,77.0,3000,1000,,reached 3004 rpm after 4.7 s / pulse rpm/s 1692 1614 1605 1571
+     [ 232.13s] AUTO TEST: DONE | COAST 2.2s -3A | COAST 2.2s -3A | COAST 2.2s -3A | RAMP 6.6s 0A | PULSE 0.7s -3A | PULSE 0.7s -3A | PULSE 0.7s -3A | PULSE 0.7s -3A
+     [ 232.13s] AUTO TEST: STAND AVG FROM 1000 RPM: COAST 1.0s (x6) | RAMP 2.5s 0.0A (x2)
+     TOAST: STAND AVG FROM 1000 RPM: COAST 1.0s (x6) | RAMP 2.5s 0.0A (x2)
+   finished 1, longest power burst 7670 ms, power outside SPIN 0 ticks
+A2. STAND x6 preset 25% -> cut 4000 rpm, hands off the throttle
+   finished 1, longest power burst 8550 ms, power outside SPIN 0 ticks
+B. Rider twists the throttle mid-spin -> abort
+   running 0, reason toast 'AUTO TEST STOPPED'
+C. Relay drops mid-spin -> abort
+D. Rider holds the throttle at start -> never spins, abort after 15 s
+E. Starts only after 2 s hands-off with the wheel stopped
+   spin began after 2.01 s
+F. GROUND brake run preset 15% -> cut at 1000 rpm
+     [ 390.02s] GROUND TEST: START EASE (no regen), target 1000 rpm (~14 mph), max 35% throttle (rider on, hands off the throttle)
+     TOAST: GROUND EASE: HANDS OFF THROTTLE, HOLD BARS. DASH EASES OFF (NO REGEN). BRAKE = KILL
+     [ 392.03s] GROUND TEST: EASE (no regen) - SPIN (max 35%)
+     [ 394.37s] AUTO TEST: wheel started turning at 4.7% throttle
+     [ 397.81s] AUTO TEST: RAMP throttle reached 0 at 272 rpm
+     [ 399.33s] GROUND TEST: EASE RESULT: peak 934 rpm / 13.0 mph, cut at 934 rpm (reached 934 rpm after 2.8 s), stopped in 3.52 s (265 rpm/s), 400 rpm -> stop 0.88 s, NO REGEN SEEN, stopping distance 49 ft (total 55 ft), spin draw 0.0 A, regen peak 0.0 A, volts 77.0 -> 77.0
+     CSV: GROUND,EASE,1,35,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,934,13.0,934,1,3.52,265,,49,55,0.0,0.0,77.0,77.0,1000,400,0.88,reached 934 rpm after 2.8 s / no regen seen
+     [ 399.33s] GROUND TEST: GROUND AVG FROM 400 RPM: COAST - | BRAKE - | RAMP 0.9s 0.0A (x1)
+     TOAST: GROUND AVG FROM 400 RPM: COAST - | BRAKE - | RAMP 0.9s 0.0A (x1)
+
+ALL CHECKS PASSED
+target 2000 rpm: 200 random controllers (deadzone 1-6%, gain 300-1500 rpm/s/%): reading at cut 2000..2463 rpm, worst overshoot +23%, target missed 0, longest hold 7.1 s
+target 3000 rpm: 200 random controllers (deadzone 1-6%, gain 300-1500 rpm/s/%): reading at cut 3000..3477 rpm, worst overshoot +16%, target missed 0, longest hold 8.7 s
+target 4000 rpm: 200 random controllers (deadzone 1-6%, gain 300-1500 rpm/s/%): reading at cut 4001..4525 rpm, worst overshoot +13%, target missed 0, longest hold 9.1 s
+ALL CHECKS PASSED
+G1. GND REGEN, 200 random bikes/controllers (start 2-6%, push 30-120 rpm/s per %, lag 0.1-0.25 s)
+   unfinished 0, top speed reached max 1.00x target, over 1.6x: 0, throttle over 35%: 0, longest run 17.5 s
+G2. GND EASE, 200 random: speed must stay under 1.4x target while easing off
+   worst top speed 1.25x target, over 1.45x: 0
+G3. Brake squeezed mid-spin, then released: test must end, throttle must NOT come back
+   test running 0, max test throttle after release 0.0% (GROUND TEST: ABORTED (brake lever squeezed) - output idle)
+G4. Controller link lost mid-spin -> soft ease-out (no snap, no regen jolt), test ends within ~1.6 s
+   ended after 1.51 s, throttle rose: 0, regen jolt: 0 (GROUND TEST: ABORTED (controller link lost - cannot see rpm) - output idle)
+G5. rpm frames stop (other frames still flowing) mid-spin -> soft stop, ends within ~2.3 s
+   ended after 2.11 s, regen jolt 0 (GROUND TEST: ABORTED (rpm data stale (no rpm frame for 0.7 s)) - output idle)
+G5b. Link lost, then brake squeezed during the soft ease-out -> immediate stop
+G6. Rider twists the throttle mid-spin -> stop
+G7. Bike still rolling at the start -> no spin, gives up after 15 s
+   spun 0, gave up after 15.0 s (GROUND TEST: ABORTED (wheel never stopped before the next spin) - output idle)
+G8. Brake held at the start -> no spin
+   spun 0 (GROUND TEST: ABORTED (brake held) - output idle)
+G9. Target unreachable (very weak push / uphill) -> cut at 14 s, throttle never over 35%
+   cut after 14.1 s of spin, max throttle 28.0% (target 1000 not reached in 14.0 s)
+G10. Relay drops mid-spin -> stop
+G11. STAND x8 with a wheel in the air (fast, light): all 8 runs complete, no stray throttle between runs
+   finished 1 in 127 s, stray throttle ticks 0 (AUTO TEST: STAND AVG FROM 1000 RPM: COAST 0.7s (x3) | RAMP 2.6s 0.0A (x1) | DIP 0.9s)
+
+ALL CHECKS PASSED

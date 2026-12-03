@@ -1,0 +1,356 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='2200' height='1180' viewBox='0 0 2200 1180'>
+<rect width='2200' height='1180' fill='#ffffff'/>
+<text x='40' y='46' font-family='Helvetica, Arial, sans-serif' font-size='28' font-weight='bold' fill='#0f172a' text-anchor='start'>SPOTTER interface module: wiring</text>
+<text x='40' y='74' font-family='Helvetica, Arial, sans-serif' font-size='16' font-weight='normal' fill='#475569' text-anchor='start'>Coloured tags with the same name are the same wire. Red rail = 5 V, black rail = GND. Diode bar = the stripe.</text>
+<polyline points='470,250 1760,250' fill='none' stroke='#d62828' stroke-width='7' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='1772' y='256' font-family='Helvetica, Arial, sans-serif' font-size='16' font-weight='bold' fill='#d62828' text-anchor='start'>5 V RAIL</text>
+<polyline points='470,310 1760,310' fill='none' stroke='#1f2937' stroke-width='7' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='1772' y='316' font-family='Helvetica, Arial, sans-serif' font-size='16' font-weight='bold' fill='#1f2937' text-anchor='start'>GND RAIL</text>
+<rect x='40' y='110' width='170' height='110' rx='10' fill='#f8fafc' stroke='#334155' stroke-width='2.5'/>
+<text x='125.0' y='136' font-family='Helvetica, Arial, sans-serif' font-size='17' font-weight='bold' fill='#0f172a' text-anchor='middle'>PACK</text>
+<text x='125.0' y='156' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#475569' text-anchor='middle'>bike battery</text>
+<text x='125' y='195' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#7f1d1d' text-anchor='middle'>(+) top  /  (−) bottom</text>
+<polyline points='210,175 245,175' fill='none' stroke='#7f1d1d' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>
+<rect x='245' y='161' width='70' height='28' rx='6' fill='#fde68a' stroke='#92400e' stroke-width='2.5'/>
+<text x='280' y='180' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#92400e' text-anchor='middle'>2 A</text>
+<text x='280' y='153' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#92400e' text-anchor='middle'>FUSE</text>
+<polyline points='315,175 330,175' fill='none' stroke='#7f1d1d' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='210,210 330,210' fill='none' stroke='#1f2937' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>
+<rect x='330' y='96' width='150' height='134' rx='10' fill='#f8fafc' stroke='#334155' stroke-width='2.5'/>
+<text x='405.0' y='122' font-family='Helvetica, Arial, sans-serif' font-size='17' font-weight='bold' fill='#0f172a' text-anchor='middle'>BUCK</text>
+<text x='405.0' y='142' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#475569' text-anchor='middle'>12–120 V in</text>
+<rect x='325' y='170' width='10' height='10' fill='#334155'/>
+<text x='342' y='180' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>IN+</text>
+<rect x='325' y='205' width='10' height='10' fill='#334155'/>
+<text x='342' y='215' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>IN−</text>
+<rect x='475' y='170' width='10' height='10' fill='#334155'/>
+<text x='468' y='180' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>OUT+</text>
+<rect x='475' y='205' width='10' height='10' fill='#334155'/>
+<text x='468' y='215' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>OUT−</text>
+<text x='560' y='120' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#d62828' text-anchor='start'>Set to 5.1 V with the meter</text>
+<text x='560' y='138' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#d62828' text-anchor='start'>BEFORE anything is connected,</text>
+<text x='560' y='156' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#d62828' text-anchor='start'>then glue the adjust screw.</text>
+<polyline points='485,175 520,175 520,250' fill='none' stroke='#d62828' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>
+<circle cx='520' cy='250' r='5' fill='#d62828'/>
+<polyline points='485,210 505,210 505,310' fill='none' stroke='#1f2937' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>
+<circle cx='505' cy='310' r='5' fill='#1f2937'/>
+<polyline points='600,250 600,274.0' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='600,286.0 600,310' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='584,274.0 616,274.0' fill='none' stroke='#111' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M584,290.0 Q600,282.0 616,290.0' fill='none' stroke='#111' stroke-width='4'/>
+<text x='574' y='272.0' font-family='Helvetica, Arial, sans-serif' font-size='16' font-weight='bold' fill='#d62828' text-anchor='start'>+</text>
+<text x='622' y='285.0' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#111' text-anchor='start'>470 µF</text>
+<circle cx='600' cy='250' r='5' fill='#d62828'/>
+<circle cx='600' cy='310' r='5' fill='#1f2937'/>
+<polyline points='700,250 700,310' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polygon points='686,292.0 714,292.0 700,268.0' fill='#111'/>
+<polyline points='686,268.0 714,268.0' fill='none' stroke='#111' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='722' y='285.0' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#111' text-anchor='start'>5.6 V zener</text>
+<circle cx='700' cy='250' r='5' fill='#d62828'/>
+<circle cx='700' cy='310' r='5' fill='#1f2937'/>
+<rect x='760' y='380' width='220' height='240' rx='10' fill='#f8fafc' stroke='#334155' stroke-width='2.5'/>
+<text x='870.0' y='406' font-family='Helvetica, Arial, sans-serif' font-size='17' font-weight='bold' fill='#0f172a' text-anchor='middle'>LEVEL SHIFTER</text>
+<text x='870.0' y='426' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#475569' text-anchor='middle'>BSS138 4-ch</text>
+<rect x='755' y='435' width='10' height='10' fill='#334155'/>
+<text x='772' y='445' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>LV</text>
+<path d='M688,427 h49 l12,13 l-12,13 h-49 z' fill='#ea7a00'/>
+<text x='714.5' y='445' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>3V3</text>
+<polyline points='749,440 755,440' fill='none' stroke='#ea7a00' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<rect x='755' y='485' width='10' height='10' fill='#334155'/>
+<text x='772' y='495' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>LV1</text>
+<path d='M652,477 h85 l12,13 l-12,13 h-85 z' fill='#1d4ed8'/>
+<text x='696.5' y='495' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>SDA 3V3</text>
+<polyline points='749,490 755,490' fill='none' stroke='#1d4ed8' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<rect x='755' y='535' width='10' height='10' fill='#334155'/>
+<text x='772' y='545' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>LV2</text>
+<path d='M652,527 h85 l12,13 l-12,13 h-85 z' fill='#7c3aed'/>
+<text x='696.5' y='545' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>SCL 3V3</text>
+<polyline points='749,540 755,540' fill='none' stroke='#7c3aed' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<rect x='755' y='585' width='10' height='10' fill='#334155'/>
+<text x='772' y='595' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>GND</text>
+<polyline points='755,590 735,590 735,310' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<circle cx='735' cy='310' r='5' fill='#1f2937'/>
+<rect x='975' y='435' width='10' height='10' fill='#334155'/>
+<text x='968' y='445' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>HV</text>
+<rect x='975' y='485' width='10' height='10' fill='#334155'/>
+<text x='968' y='495' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>HV1</text>
+<rect x='975' y='535' width='10' height='10' fill='#334155'/>
+<text x='968' y='545' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>HV2</text>
+<rect x='975' y='585' width='10' height='10' fill='#334155'/>
+<text x='968' y='595' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>GND</text>
+<rect x='1200' y='380' width='200' height='240' rx='10' fill='#f8fafc' stroke='#334155' stroke-width='2.5'/>
+<text x='1300.0' y='406' font-family='Helvetica, Arial, sans-serif' font-size='17' font-weight='bold' fill='#0f172a' text-anchor='middle'>MCP4725 DAC</text>
+<text x='1300.0' y='426' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#475569' text-anchor='middle'>runs on 5 V</text>
+<rect x='1195' y='435' width='10' height='10' fill='#334155'/>
+<text x='1212' y='445' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>VCC</text>
+<rect x='1195' y='485' width='10' height='10' fill='#334155'/>
+<text x='1212' y='495' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>SDA</text>
+<rect x='1195' y='535' width='10' height='10' fill='#334155'/>
+<text x='1212' y='545' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>SCL</text>
+<rect x='1195' y='585' width='10' height='10' fill='#334155'/>
+<text x='1212' y='595' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>GND</text>
+<polyline points='985,440 1195,440' fill='none' stroke='#d62828' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='985,490 1195,490' fill='none' stroke='#1d4ed8' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='985,540 1195,540' fill='none' stroke='#7c3aed' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='985,590 1195,590' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='1090' y='482' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#1d4ed8' text-anchor='middle'>SDA (5 V side)</text>
+<text x='1090' y='532' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#7c3aed' text-anchor='middle'>SCL (5 V side)</text>
+<polyline points='1030,440 1030,250' fill='none' stroke='#d62828' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<circle cx='1030' cy='440' r='5' fill='#d62828'/>
+<circle cx='1030' cy='250' r='5' fill='#d62828'/>
+<polyline points='1150,590 1150,610' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<circle cx='1150' cy='590' r='5' fill='#1f2937'/>
+<polyline points='1136,610 1164,610' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='1141,616 1159,616' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='1146,622 1154,622' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='1012' y='432' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='normal' fill='#111' text-anchor='start'></text>
+<rect x='1395' y='435' width='10' height='10' fill='#334155'/>
+<text x='1388' y='445' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>OUT</text>
+<path d='M1435,427 h85 v26 h-85 l-12,-13 z' fill='#0891b2'/>
+<text x='1477.5' y='445' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>DAC OUT</text>
+<polyline points='1405,440 1423,440' fill='none' stroke='#0891b2' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<rect x='1395' y='495' width='10' height='10' fill='#334155'/>
+<text x='1388' y='505' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>A0</text>
+<text x='1415' y='505' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='normal' fill='#475569' text-anchor='start'>leave open (0x60)</text>
+<text x='1300' y='650' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#111' text-anchor='middle'>DAC: 100 nF + 10 µF across VCC–GND, at the pins</text>
+<text x='870' y='650' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#111' text-anchor='middle'>Shifter: 100 nF across HV–GND</text>
+<rect x='1200' y='760' width='320' height='250' rx='10' fill='#f8fafc' stroke='#334155' stroke-width='2.5'/>
+<text x='1360.0' y='786' font-family='Helvetica, Arial, sans-serif' font-size='17' font-weight='bold' fill='#0f172a' text-anchor='middle'>RELAY MODULE</text>
+<text x='1360.0' y='806' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#475569' text-anchor='middle'>DIYables 5 V · trigger jumper on H</text>
+<rect x='1195' y='825' width='10' height='10' fill='#334155'/>
+<text x='1212' y='835' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>DC+</text>
+<rect x='1195' y='875' width='10' height='10' fill='#334155'/>
+<text x='1212' y='885' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>DC−</text>
+<rect x='1195' y='925' width='10' height='10' fill='#334155'/>
+<text x='1212' y='935' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>IN</text>
+<path d='M1083,817 h94 l12,13 l-12,13 h-94 z' fill='#d62828'/>
+<text x='1132.0' y='835' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>5 V RAIL</text>
+<polyline points='1189,830 1195,830' fill='none' stroke='#d62828' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M1083,867 h94 l12,13 l-12,13 h-94 z' fill='#1f2937'/>
+<text x='1132.0' y='885' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>GND RAIL</text>
+<polyline points='1189,880 1195,880' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M1083,917 h94 l12,13 l-12,13 h-94 z' fill='#a16207'/>
+<text x='1132.0' y='935' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>RELAY EN</text>
+<polyline points='1189,930 1195,930' fill='none' stroke='#a16207' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<rect x='1515' y='825' width='10' height='10' fill='#334155'/>
+<text x='1508' y='835' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>COM</text>
+<rect x='1515' y='885' width='10' height='10' fill='#334155'/>
+<text x='1508' y='895' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>NC</text>
+<rect x='1515' y='945' width='10' height='10' fill='#334155'/>
+<text x='1508' y='955' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>NO</text>
+<path d='M1555,817 h94 v26 h-94 l-12,-13 z' fill='#0f766e'/>
+<text x='1602.0' y='835' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>CTRL SIG</text>
+<polyline points='1525,830 1543,830' fill='none' stroke='#0f766e' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M1555,877 h130 v26 h-130 l-12,-13 z' fill='#16a34a'/>
+<text x='1620.0' y='895' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>THROTTLE GRN</text>
+<polyline points='1525,890 1543,890' fill='none' stroke='#16a34a' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M1555,937 h85 v26 h-85 l-12,-13 z' fill='#0891b2'/>
+<text x='1597.5' y='955' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>DAC OUT</text>
+<polyline points='1525,950 1543,950' fill='none' stroke='#0891b2' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='1360' y='990' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#15803d' text-anchor='middle'>Off / crash / reboot → NC → stock throttle</text>
+<rect x='600' y='720' width='490' height='420' rx='10' fill='#f0fdf4' stroke='#15803d' stroke-width='2' stroke-dasharray='8 6'/>
+<text x='830' y='748' font-family='Helvetica, Arial, sans-serif' font-size='17' font-weight='bold' fill='#15803d' text-anchor='middle'>THROTTLE SENSE DIVIDER</text>
+<path d='M592,787 h130 l12,13 l-12,13 h-130 z' fill='#16a34a'/>
+<text x='659.0' y='805' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>THROTTLE GRN</text>
+<polyline points='734,800 740,800' fill='none' stroke='#16a34a' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='740,800 820,800' fill='none' stroke='#16a34a' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<rect x='809' y='817.0' width='22' height='56' rx='3' fill='#fef3c7' stroke='#92400e' stroke-width='2.5'/>
+<polyline points='820,800 820,817.0' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='820,873.0 820,890' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='840' y='850.0' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#92400e' text-anchor='start'>10 kΩ</text>
+<circle cx='820' cy='890' r='5' fill='#15803d'/>
+<rect x='809' y='927.0' width='22' height='56' rx='3' fill='#fef3c7' stroke='#92400e' stroke-width='2.5'/>
+<polyline points='820,890 820,927.0' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='820,983.0 820,1020' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='840' y='960.0' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#92400e' text-anchor='start'>22 kΩ</text>
+<polyline points='820,1020 820,1050' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='806,1050 834,1050' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='811,1056 829,1056' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='816,1062 824,1062' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='820,890 720,890' fill='none' stroke='#15803d' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M635,877 h67 l12,13 l-12,13 h-67 z' fill='#15803d'/>
+<text x='670.5' y='895' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>SENSE</text>
+<polyline points='714,890 720,890' fill='none' stroke='#15803d' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='820,890 1020,890' fill='none' stroke='#15803d' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='930,790 930,890' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polygon points='916,852.0 944,852.0 930,828.0' fill='#111'/>
+<polyline points='916,828.0 944,828.0' fill='none' stroke='#111' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='952' y='845.0' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#111' text-anchor='start'>1N5817</text>
+<polyline points='930,790 930,778' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M960,765 h49 v26 h-49 l-12,-13 z' fill='#ea7a00'/>
+<text x='984.5' y='783' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>3V3</text>
+<polyline points='930,778 948,778' fill='none' stroke='#ea7a00' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='930,890 930,1020' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polygon points='916,967.0 944,967.0 930,943.0' fill='#111'/>
+<polyline points='916,943.0 944,943.0' fill='none' stroke='#111' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='952' y='960.0' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#111' text-anchor='start'>1N5817</text>
+<polyline points='930,1020 930,1050' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='916,1050 944,1050' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='921,1056 939,1056' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='926,1062 934,1062' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='1020,890 1020,949.0' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='1020,961.0 1020,1020' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='1004,949.0 1036,949.0' fill='none' stroke='#111' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='1004,961.0 1036,961.0' fill='none' stroke='#111' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='1042' y='960.0' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#111' text-anchor='start'>100 nF</text>
+<polyline points='1020,1020 1020,1050' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='1006,1050 1034,1050' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='1011,1056 1029,1056' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='1016,1062 1024,1062' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='830' y='1100' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#15803d' text-anchor='middle'>Top diode: stripe → 3V3.  Bottom diode: stripe → sense node.</text>
+<text x='830' y='1120' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#15803d' text-anchor='middle'>Every ground symbol goes to the GND rail.</text>
+<rect x='1880' y='380' width='220' height='170' rx='10' fill='#f8fafc' stroke='#334155' stroke-width='2.5'/>
+<text x='1990.0' y='406' font-family='Helvetica, Arial, sans-serif' font-size='17' font-weight='bold' fill='#0f172a' text-anchor='middle'>THROTTLE</text>
+<text x='1990.0' y='426' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#475569' text-anchor='middle'>twist grip · 3-pin in</text>
+<rect x='1875' y='525' width='10' height='10' fill='#334155'/>
+<text x='1892' y='535' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>GREEN</text>
+<rect x='2095' y='445' width='10' height='10' fill='#334155'/>
+<text x='2088' y='455' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>RED</text>
+<rect x='2095' y='485' width='10' height='10' fill='#334155'/>
+<text x='2088' y='495' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>BLACK</text>
+<path d='M1727,517 h130 l12,13 l-12,13 h-130 z' fill='#16a34a'/>
+<text x='1794.0' y='535' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>THROTTLE GRN</text>
+<polyline points='1869,530 1875,530' fill='none' stroke='#16a34a' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<rect x='1880' y='600' width='220' height='170' rx='10' fill='#f8fafc' stroke='#334155' stroke-width='2.5'/>
+<text x='1990.0' y='626' font-family='Helvetica, Arial, sans-serif' font-size='17' font-weight='bold' fill='#0f172a' text-anchor='middle'>CONTROLLER</text>
+<text x='1990.0' y='646' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#475569' text-anchor='middle'>throttle port · 3-pin out</text>
+<rect x='1875' y='745' width='10' height='10' fill='#334155'/>
+<text x='1892' y='755' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>SIGNAL</text>
+<rect x='2095' y='665' width='10' height='10' fill='#334155'/>
+<text x='2088' y='675' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>5V</text>
+<rect x='2095' y='705' width='10' height='10' fill='#334155'/>
+<text x='2088' y='715' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='end'>GND</text>
+<path d='M1763,737 h94 l12,13 l-12,13 h-94 z' fill='#0f766e'/>
+<text x='1812.0' y='755' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>CTRL SIG</text>
+<polyline points='1869,750 1875,750' fill='none' stroke='#0f766e' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='2105,450 2120,450 2120,670 2105,670' fill='none' stroke='#d62828' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='2105,490 2105,490 2105,710 2105,710' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='1990' y='580' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#475569' text-anchor='middle'>RED → 5V, BLACK → GND (straight through)</text>
+<rect x='1880' y='830' width='220' height='220' rx='10' fill='#f8fafc' stroke='#334155' stroke-width='2.5'/>
+<text x='1990.0' y='856' font-family='Helvetica, Arial, sans-serif' font-size='17' font-weight='bold' fill='#0f172a' text-anchor='middle'>CONTROLLER</text>
+<text x='1990.0' y='876' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#475569' text-anchor='middle'>comm port (FarDriver)</text>
+<rect x='1875' y='895' width='10' height='10' fill='#334155'/>
+<text x='1892' y='905' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>TX</text>
+<rect x='1875' y='940' width='10' height='10' fill='#334155'/>
+<text x='1892' y='950' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>RX</text>
+<rect x='1875' y='985' width='10' height='10' fill='#334155'/>
+<text x='1892' y='995' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>GND</text>
+<path d='M1790,887 h67 l12,13 l-12,13 h-67 z' fill='#db2777'/>
+<text x='1825.5' y='905' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>FD TX</text>
+<polyline points='1869,900 1875,900' fill='none' stroke='#db2777' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M1790,932 h67 l12,13 l-12,13 h-67 z' fill='#9333ea'/>
+<text x='1825.5' y='950' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>FD RX</text>
+<polyline points='1869,945 1875,945' fill='none' stroke='#9333ea' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M1763,977 h94 l12,13 l-12,13 h-94 z' fill='#1f2937'/>
+<text x='1812.0' y='995' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>GND RAIL</text>
+<polyline points='1869,990 1875,990' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<rect x='1875' y='1025' width='10' height='10' fill='#334155'/>
+<text x='1892' y='1035' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>5V: leave open</text>
+<text x='1990' y='1080' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#475569' text-anchor='middle'>Comm GND = the one ground tie</text>
+<text x='1990' y='1097' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#475569' text-anchor='middle'>between controller and module</text>
+<text x='1990' y='1122' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#d62828' text-anchor='middle'>No comm cable? Tie throttle BLACK</text>
+<text x='1990' y='1139' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#d62828' text-anchor='middle'>to the GND rail instead.</text>
+<rect x='40' y='300' width='300' height='560' rx='10' fill='#f8fafc' stroke='#334155' stroke-width='2.5'/>
+<text x='190.0' y='326' font-family='Helvetica, Arial, sans-serif' font-size='17' font-weight='bold' fill='#0f172a' text-anchor='middle'>9-PIN WATERPROOF</text>
+<text x='190.0' y='346' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#475569' text-anchor='middle'>module side (female)</text>
+<circle cx='74' cy='380' r='15' fill='#b91c1c'/>
+<text x='74' y='385' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#fff' text-anchor='middle'>1</text>
+<text x='100' y='385' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#0f172a' text-anchor='start'>5 V to dash</text>
+<rect x='335' y='375' width='10' height='10' fill='#334155'/>
+<circle cx='74' cy='432' r='15' fill='#1f2937'/>
+<text x='74' y='437' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#fff' text-anchor='middle'>2</text>
+<text x='100' y='437' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#0f172a' text-anchor='start'>GND</text>
+<rect x='335' y='427' width='10' height='10' fill='#334155'/>
+<circle cx='74' cy='484' r='15' fill='#ea7a00'/>
+<text x='74' y='489' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#fff' text-anchor='middle'>3</text>
+<text x='100' y='489' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#0f172a' text-anchor='start'>3.3 V from dash</text>
+<rect x='335' y='479' width='10' height='10' fill='#334155'/>
+<circle cx='74' cy='536' r='15' fill='#1d4ed8'/>
+<text x='74' y='541' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#fff' text-anchor='middle'>4</text>
+<text x='100' y='541' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#0f172a' text-anchor='start'>SDA</text>
+<rect x='335' y='531' width='10' height='10' fill='#334155'/>
+<circle cx='74' cy='588' r='15' fill='#7c3aed'/>
+<text x='74' y='593' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#fff' text-anchor='middle'>5</text>
+<text x='100' y='593' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#0f172a' text-anchor='start'>SCL</text>
+<rect x='335' y='583' width='10' height='10' fill='#334155'/>
+<circle cx='74' cy='640' r='15' fill='#15803d'/>
+<text x='74' y='645' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#fff' text-anchor='middle'>6</text>
+<text x='100' y='645' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#0f172a' text-anchor='start'>throttle sense</text>
+<rect x='335' y='635' width='10' height='10' fill='#334155'/>
+<circle cx='74' cy='692' r='15' fill='#db2777'/>
+<text x='74' y='697' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#fff' text-anchor='middle'>7</text>
+<text x='100' y='697' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#0f172a' text-anchor='start'>FarDriver TX</text>
+<rect x='335' y='687' width='10' height='10' fill='#334155'/>
+<circle cx='74' cy='744' r='15' fill='#9333ea'/>
+<text x='74' y='749' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#fff' text-anchor='middle'>8</text>
+<text x='100' y='749' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#0f172a' text-anchor='start'>FarDriver RX</text>
+<rect x='335' y='739' width='10' height='10' fill='#334155'/>
+<circle cx='74' cy='796' r='15' fill='#a16207'/>
+<text x='74' y='801' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#fff' text-anchor='middle'>9</text>
+<text x='100' y='801' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='bold' fill='#0f172a' text-anchor='start'>relay enable</text>
+<rect x='335' y='791' width='10' height='10' fill='#334155'/>
+<polyline points='345,380 360,380' fill='none' stroke='#b91c1c' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='360,380 440,380' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polygon points='412.0,367 412.0,393 388.0,380' fill='#111'/>
+<polyline points='388.0,367 388.0,393' fill='none' stroke='#111' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='400.0' y='360' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#111' text-anchor='middle'>1N5817</text>
+<polyline points='440,380 455,380 455,250' fill='none' stroke='#d62828' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<circle cx='455' cy='250' r='5' fill='#d62828'/>
+<polyline points='455,250 470,250' fill='none' stroke='#d62828' stroke-width='7' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='395' y='416' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='bold' fill='#b91c1c' text-anchor='middle'>stripe → cable</text>
+<polyline points='345,432 430,432 430,310' fill='none' stroke='#1f2937' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<circle cx='430' cy='310' r='5' fill='#1f2937'/>
+<polyline points='430,310 470,310' fill='none' stroke='#1f2937' stroke-width='7' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M370,471 h49 v26 h-49 l-12,-13 z' fill='#ea7a00'/>
+<text x='394.5' y='489' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>3V3</text>
+<polyline points='340,484 358,484' fill='none' stroke='#ea7a00' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M370,523 h85 v26 h-85 l-12,-13 z' fill='#1d4ed8'/>
+<text x='412.5' y='541' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>SDA 3V3</text>
+<polyline points='340,536 358,536' fill='none' stroke='#1d4ed8' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M370,575 h85 v26 h-85 l-12,-13 z' fill='#7c3aed'/>
+<text x='412.5' y='593' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>SCL 3V3</text>
+<polyline points='340,588 358,588' fill='none' stroke='#7c3aed' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M370,627 h67 v26 h-67 l-12,-13 z' fill='#15803d'/>
+<text x='403.5' y='645' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>SENSE</text>
+<polyline points='340,640 358,640' fill='none' stroke='#15803d' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M370,679 h67 v26 h-67 l-12,-13 z' fill='#db2777'/>
+<text x='403.5' y='697' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>FD TX</text>
+<polyline points='340,692 358,692' fill='none' stroke='#db2777' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M370,731 h67 v26 h-67 l-12,-13 z' fill='#9333ea'/>
+<text x='403.5' y='749' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>FD RX</text>
+<polyline points='340,744 358,744' fill='none' stroke='#9333ea' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<path d='M370,783 h94 v26 h-94 l-12,-13 z' fill='#a16207'/>
+<text x='417.0' y='801' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>RELAY EN</text>
+<polyline points='340,796 358,796' fill='none' stroke='#a16207' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<rect x='40' y='900' width='520' height='250' rx='10' fill='#eff6ff' stroke='#1d4ed8' stroke-width='2'/>
+<text x='56' y='930' font-family='Helvetica, Arial, sans-serif' font-size='17' font-weight='bold' fill='#1d4ed8' text-anchor='start'>DASH END: Waveshare 3.5" board, J8 header</text>
+<text x='56' y='962' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>Cable 1</text>
+<text x='122' y='962' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>5 V</text>
+<text x='196' y='962' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#1d4ed8' text-anchor='start'>pin 1 (VBUS)</text>
+<text x='56' y='996' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>Cable 2</text>
+<text x='122' y='996' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>GND</text>
+<text x='196' y='996' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#1d4ed8' text-anchor='start'>pin 3</text>
+<text x='56' y='1030' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>Cable 3</text>
+<text x='122' y='1030' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>3.3 V</text>
+<text x='196' y='1030' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#1d4ed8' text-anchor='start'>pin 31</text>
+<text x='56' y='1064' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>Cable 4</text>
+<text x='122' y='1064' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>SDA</text>
+<text x='196' y='1064' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#1d4ed8' text-anchor='start'>IO40 · pin 12</text>
+<text x='56' y='1098' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>Cable 5</text>
+<text x='122' y='1098' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>SCL</text>
+<text x='196' y='1098' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#1d4ed8' text-anchor='start'>IO41 · pin 14</text>
+<text x='311' y='962' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>Cable 6</text>
+<text x='377' y='962' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>Sense</text>
+<text x='451' y='962' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#1d4ed8' text-anchor='start'>IO17 · pin 15</text>
+<text x='311' y='996' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>Cable 7</text>
+<text x='377' y='996' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>FD TX</text>
+<text x='451' y='996' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#1d4ed8' text-anchor='start'>IO44 · pin 28</text>
+<text x='311' y='1030' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>Cable 8</text>
+<text x='377' y='1030' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>FD RX</text>
+<text x='451' y='1030' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#1d4ed8' text-anchor='start'>IO43 · pin 26</text>
+<text x='311' y='1064' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#0f172a' text-anchor='start'>Cable 9</text>
+<text x='377' y='1064' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#0f172a' text-anchor='start'>Relay EN</text>
+<text x='451' y='1064' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#1d4ed8' text-anchor='start'>IO18 · pin 17</text>
+<text x='311' y='1100' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#d62828' text-anchor='start'>Unplug the camera</text>
+<text x='311' y='1118' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#d62828' text-anchor='start'>ribbon: it shares these pins.</text>
+</svg>

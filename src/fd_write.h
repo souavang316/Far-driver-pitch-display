@@ -1,0 +1,38 @@
+// ============================================================================
+// fd_write.h — guarded writes of a few CONFIRMED FarDriver registers (wire or Bluetooth).
+//
+// Only these dash parameters can ever be written (two independent register maps agree):
+//   th_start / th_end  -> reg 0x08 (V x20, low / high byte)
+//   line_max           -> reg 0x19 (A x4)       p_cmline -> 0x26 (A x4)   p_cmph -> 0x27 (A x4)
+//   t_decel            -> reg 0x2B              t_return -> 0x2C low byte (free throttle)
+//   ph_max             -> reg 0x2D (A x4)       t_accel  -> 0x2F
+// Save = reg 0xA0 value 0x0488. Every other register / system command is refused in code.
+//
+// Sequence: SD backup -> write each register -> wait until the controller streams the new
+// value back -> only then send SAVE -> check again. Any failure: rewrite the old values and
+// never send SAVE (unsaved changes are also lost at power-off). Bike must be stopped,
+// throttle released, controller data live — checked before and during the whole sequence.
+// ============================================================================
+#pragma once
+#include <Arduino.h>
+
+bool fdWritable(int paramIdx);            // parameter is on the allow-list
+void fdTouch(int paramIdx);               // rider changed this card by hand (+/-, slider, keypad, toggle)
+void fdUntouch(int paramIdx);
+void fdUntouchAll();                      // READ / UNDO all
+bool fdTouched(int paramIdx);
+const char* fdSaveTap(bool stopped, bool released, void (*dashSave)());   // settings-page SAVE; returns toast or nullptr
+
+// Build the write plan from the dash cards edited since the last SAVE (call BEFORE fdBase is updated).
+// Returns how many registers would be written; msg explains anything skipped (e.g. "TAP READ FIRST").
+int  fdWritePlan(char* msg, size_t msgLen);
+int  fdWritePending();                    // registers in the current plan
+bool fdWritePlanned(int paramIdx);        // this card is part of the current plan
+const char* fdWritePlanText();            // e.g. "THR HIGH 4->4.05" — shown before the 2nd SAVE tap
+bool fdWriteCommit(bool stopped, bool throttleReleased, char* msg, size_t msgLen);   // start the sequence
+void fdWriteCancelPlan();
+void fdWriteTick(bool stopped, bool throttleReleased);   // call every loop
+bool fdWriteBusy();
+void fdWriteReset();                      // forget plan + sequence (dash boot / test bench)
+const char* fdWriteStatus();              // last status line (for the toast)
+bool fdWriteTakeStatusChange();           // true once whenever the status line changes

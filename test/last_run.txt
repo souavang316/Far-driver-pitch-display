@@ -1,0 +1,63 @@
+[BT] 1 no READ, edit Acc, SAVE x2 -> refused (TAP READ FIRST)
+[BT] 2 READ, Acc 128->136, SAVE x2 -> exactly one write + save
+[BT] 3 THE v17 BUG: never-READ cards (dash defaults) + one hand edit -> only the hand edit is ever written
+[BT] 4 profile load (dash defaults / custom) after READ -> SAVE x2 writes nothing
+[BT] 5 edit survives 20 s of controller re-sends before SAVE
+[BT] 6 Throttle Low + High together -> one register, both bytes
+[BT] 7 Throttle High within 1 V of Low -> refused
+[BT] 8 current limits: +30% refused, +20% allowed, -25% allowed
+[BT] 9 wheel moves mid-write -> old values restored, NO save
+[BT] 10 throttle open / wheel turning at the 2nd tap -> refused, nothing sent
+[BT] 10c throttle opened DURING the write -> restored, no save
+[BT] 11 controller ignores writes (owner lock) -> not confirmed, NO save
+[BT] 12 controller stores a DIFFERENT value -> not confirmed, old value restored, NO save
+[BT] 13 link lost mid-write -> stopped, NO save
+[BT] 14 2nd tap too late (7 s) -> re-plans and asks again, sends nothing
+[BT] 15 card UNDO / tile UNDO -> nothing to write
+[BT] 16 keypad off-step value snaps; list shows the value actually sent
+[BT] 17 dash-only cards (sensor, pole pairs, toggles) are never written
+[BT] 18 Throttle Return keeps the other half of its register
+[BT] 19 controller changed by the phone app between taps -> refused
+[BT] 20 corrupted stream bytes never fake a confirmation
+[BT] 21 no SD card -> no backup -> nothing written
+[BT] 22 power cycles: saved change survives, failed change does not
+[BT] 23 restore the rider's settings: Acc 32->128, Dec 16->128, Phase 240->200
+[BT] 24 boost currents + slider drag + several cards at once
+[BT] 26 SAVE tapped again WHILE writing -> ignored, nothing extra sent
+[BT] 27 READ tapped WHILE writing -> write finishes normally, one save
+[BT] 28 five changes at once -> refused (max 4), nothing sent
+[BT] 29 throttle window rejected + Acc edited -> list shows ONLY Acc, only Acc sent
+[BT] 25 only the reset-proof SAVE system command is ever sent
+[WIRE] 1 no READ, edit Acc, SAVE x2 -> refused (TAP READ FIRST)
+[WIRE] 2 READ, Acc 128->136, SAVE x2 -> exactly one write + save
+[WIRE] 3 THE v17 BUG: never-READ cards (dash defaults) + one hand edit -> only the hand edit is ever written
+[WIRE] 4 profile load (dash defaults / custom) after READ -> SAVE x2 writes nothing
+[WIRE] 5 edit survives 20 s of controller re-sends before SAVE
+[WIRE] 6 Throttle Low + High together -> one register, both bytes
+[WIRE] 7 Throttle High within 1 V of Low -> refused
+[WIRE] 8 current limits: +30% refused, +20% allowed, -25% allowed
+[WIRE] 9 wheel moves mid-write -> old values restored, NO save
+[WIRE] 10 throttle open / wheel turning at the 2nd tap -> refused, nothing sent
+[WIRE] 10c throttle opened DURING the write -> restored, no save
+[WIRE] 11 controller ignores writes (owner lock) -> not confirmed, NO save
+[WIRE] 12 controller stores a DIFFERENT value -> not confirmed, old value restored, NO save
+[WIRE] 13 link lost mid-write -> stopped, NO save
+[WIRE] 14 2nd tap too late (7 s) -> re-plans and asks again, sends nothing
+[WIRE] 15 card UNDO / tile UNDO -> nothing to write
+[WIRE] 16 keypad off-step value snaps; list shows the value actually sent
+[WIRE] 17 dash-only cards (sensor, pole pairs, toggles) are never written
+[WIRE] 18 Throttle Return keeps the other half of its register
+[WIRE] 19 controller changed by the phone app between taps -> refused
+[WIRE] 20 corrupted stream bytes never fake a confirmation
+[WIRE] 21 no SD card -> no backup -> nothing written
+[WIRE] 22 power cycles: saved change survives, failed change does not
+[WIRE] 23 restore the rider's settings: Acc 32->128, Dec 16->128, Phase 240->200
+[WIRE] 24 boost currents + slider drag + several cards at once
+[WIRE] 26 SAVE tapped again WHILE writing -> ignored, nothing extra sent
+[WIRE] 27 READ tapped WHILE writing -> write finishes normally, one save
+[WIRE] 28 five changes at once -> refused (max 4), nothing sent
+[WIRE] 29 throttle window rejected + Acc edited -> list shows ONLY Acc, only Acc sent
+[WIRE] 25 only the reset-proof SAVE system command is ever sent
+fuzz: 3000 runs x 200 actions, 14871 commits, 32744 register writes, 5129 saves checked
+
+275204 checks, 0 FAILED

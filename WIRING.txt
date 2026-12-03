@@ -1,0 +1,19 @@
+SPOTTER 3.5" — interface module -> display header J8 (2x16, 2.54 mm)
+
+Cable pin  Signal              J8 pin   GPIO / net
+---------  ------------------  -------  -----------------------------
+1          5 V in              1        VBUS  (1N5817 in series, stripe toward the board)
+2          GND                 3        GND
+3          3.3 V reference     31       VCC3V3 (level-shifter LV side + sense clamp)
+4          DAC SDA             12       IO40  (own I2C bus, 100 kHz)
+5          DAC SCL             14       IO41
+6          Throttle sense      15       IO17  (after 10k / 22k divider)
+7          FarDriver TX        28       ESP_RXD (IO44)
+8          FarDriver RX        26       ESP_TXD (IO43)
+9          Relay enable        17       IO18  (HIGH = DAC drives controller)
+spare      Keyless unlock      6        IO21
+
+Do NOT plug in the camera (it shares IO17/18/21/38-48 with the header).
+DAC runs on 5 V behind the BSS138 level shifter -> controller keeps stock throttle settings.
+If the picture is upside down: main.cpp DISPLAY_ROTATION 1 -> 3.
+If taps land in the wrong place: the yellow touch ring shows where it registered; tell Claude.
