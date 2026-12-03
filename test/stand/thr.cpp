@@ -33,6 +33,9 @@ static uint32_t nowMs=1000; static uint32_t millis(){ return nowMs; }
 static bool ceilingCut=false;
 #define GOV_MODE_LIMIT 0
 #define GOV_MODE_HOLD 1
+#define GOV_MODE_OBSERVE 2
+#define OBSERVE_NET_DEG 30.0f
+static void popSample(float,float,float,float){}
 static uint8_t govMode=0; static float holdTargetDeg=15; static bool holdActive=false;
 #define GOV_RATE_TAU_S 0.05f
 #define GOV_TRIM_ZONE_DEG 5.0f

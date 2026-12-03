@@ -149,8 +149,9 @@ void readThrottleAndDriveDAC(float relativePitch) {
             bool fresh = isfinite(relativePitch) && (millis() - imuBeatMs < IMU_STALE_MS);
             float crp = fmaxf(0.0f, rateF);
             float ceilPred = relativePitch + crp * CEIL_LEAD_S + crp * crp / (2.0f * CEIL_COAST_DECEL);
-            if (fresh && relativePitch > CEIL_MIN_DEG && ceilPred >= GOV_CEILING_DEG) {
-                if (!ceilCut) eventLog("CEILING: %.0f deg rising %.0f deg/s -> headed past %.0f deg, throttle cut", relativePitch, rateF, GOV_CEILING_DEG);
+            float ceilAt = GOV_CEILING_DEG;
+            if (fresh && relativePitch > CEIL_MIN_DEG && ceilPred >= ceilAt) {
+                if (!ceilCut) eventLog("CEILING: %.0f deg rising %.0f deg/s -> headed past %.0f deg, throttle cut", relativePitch, rateF, ceilAt);
                 ceilCut = true;
             } else if (ceilCut && (!fresh || rateF < 5.0f || relativePitch < CEIL_MIN_DEG)) ceilCut = false;   // held until the front stops rising (peak), then HOLD/LIMIT take over
             if (ceilCut) finalOutputVoltage = dacIdleVolts();
@@ -197,6 +198,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
 
     finalOutputVoltage = fminf(finalOutputVoltage, DAC_MAX_OUT_V);
     lastThrottleV = throttleVoltage; lastDacV = finalOutputVoltage;   // ride log + wheelie page
+    popSample(relativePitch, govRateDps, lastReqV, finalOutputVoltage);  // 100 Hz pop recorder ring (PSRAM)
     uint16_t dacValue = (uint16_t)((finalOutputVoltage / DAC_SUPPLY_V) * 4095.0f);
     dacValue = constrain(dacValue, 0, 4095);
     dacIdleCodeCache = (uint16_t)constrain((int)(dacIdleVolts() / DAC_SUPPLY_V * 4095.0f), 0, 4095);

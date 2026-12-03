@@ -1526,6 +1526,31 @@ static void dacTask(void*) {
 }
 
 // ---------------- Throttle Core Logic ----------------
+// ============================================================================
+// POP RECORDER: every wheelie pop at 100 Hz (angle, rise rate, rider request, dash output, rpm, amps),
+// 1 s before the pop to the landing. Feeds the bike model (how far the front keeps rising after power
+// comes off, how fast it falls, the balance point) that sizes the feather zone, look-ahead and regen.
+// Throttle task -> PSRAM ring (cheap, never blocks). loop() detects pop start/end and hands a copy to
+// the SD writer task: /spotter/pops/pop_NNNN.csv + one summary line in events.txt.
+// ============================================================================
+struct PopS { uint32_t ms; int16_t pitch10, rate10; uint16_t reqMv, outMv, rpm; int16_t phase10, line10; uint8_t brake, cut; };
+#define POP_RING     1536                   // 15.4 s at 100 Hz
+#define POP_PRE      100                    // 1 s before the pop
+#define POP_START_DEG 5.0f
+#define POP_END_DEG   2.0f
+#define POP_MAX_MS    12000UL
+static PopS* popRing = nullptr; static volatile uint32_t popW = 0;   // write count (index = popW % POP_RING)
+static void popSample(float pitch, float rate, float req, float out) {
+    if (!popRing) return;
+    PopS& p = popRing[popW % POP_RING];
+    p.ms = millis();
+    p.pitch10 = isfinite(pitch) ? (int16_t)constrain(pitch * 10.0f, -32000.0f, 32000.0f) : -32768;
+    p.rate10 = (int16_t)constrain(rate * 10.0f, -32000.0f, 32000.0f);
+    p.reqMv = (uint16_t)(req * 1000.0f); p.outMv = (uint16_t)(out * 1000.0f);
+    p.rpm = fd.motorRPM; p.phase10 = (int16_t)(fd.phaseAmps * 10.0f); p.line10 = (int16_t)(fd.lineAmps * 10.0f);
+    p.brake = fdCfg.brake ? 1 : 0; p.cut = (out < req - 0.05f) ? 1 : 0;   // dash output below the rider's request = governor acting
+    popW = popW + 1;
+}
 void readThrottleAndDriveDAC(float relativePitch) {
     // Factory-calibrated reading (raw/4095*3.3 is off by up to ~0.2 V on the S3)
     float readVoltage = analogReadMilliVolts(THROTTLE_IN_PIN) / 1000.0f;
@@ -1677,8 +1702,9 @@ void readThrottleAndDriveDAC(float relativePitch) {
             bool fresh = isfinite(relativePitch) && (millis() - imuBeatMs < IMU_STALE_MS);
             float crp = fmaxf(0.0f, rateF);
             float ceilPred = relativePitch + crp * CEIL_LEAD_S + crp * crp / (2.0f * CEIL_COAST_DECEL);
-            if (fresh && relativePitch > CEIL_MIN_DEG && ceilPred >= GOV_CEILING_DEG) {
-                if (!ceilCut) eventLog("CEILING: %.0f deg rising %.0f deg/s -> headed past %.0f deg, throttle cut", relativePitch, rateF, GOV_CEILING_DEG);
+            float ceilAt = GOV_CEILING_DEG;
+            if (fresh && relativePitch > CEIL_MIN_DEG && ceilPred >= ceilAt) {
+                if (!ceilCut) eventLog("CEILING: %.0f deg rising %.0f deg/s -> headed past %.0f deg, throttle cut", relativePitch, rateF, ceilAt);
                 ceilCut = true;
             } else if (ceilCut && (!fresh || rateF < 5.0f || relativePitch < CEIL_MIN_DEG)) ceilCut = false;   // held until the front stops rising (peak), then HOLD/LIMIT take over
             if (ceilCut) finalOutputVoltage = dacIdleVolts();
@@ -1725,6 +1751,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
 
     finalOutputVoltage = fminf(finalOutputVoltage, DAC_MAX_OUT_V);
     lastThrottleV = throttleVoltage; lastDacV = finalOutputVoltage;   // ride log + wheelie page
+    popSample(relativePitch, govRateDps, lastReqV, finalOutputVoltage);  // 100 Hz pop recorder ring (PSRAM)
     uint16_t dacValue = (uint16_t)((finalOutputVoltage / DAC_SUPPLY_V) * 4095.0f);
     dacValue = constrain(dacValue, 0, 4095);
     dacIdleCodeCache = (uint16_t)constrain((int)(dacIdleVolts() / DAC_SUPPLY_V * 4095.0f), 0, 4095);
@@ -2239,7 +2266,10 @@ void standAutoTick() {
                     eventLog("AUTO TEST: PULSE %u: wheel speeding up again %.2f s after the pulse (throttle %.1f%%)", dipIdx + 1, (now - dipT0) / 1000.0f, auDrive);
                 }
                 if (rpm != dipLastRpm) dipLastRpm = rpm;
-                if (rpm >= auTargetRpm || now - dipT0 >= 12000) {
+                // Back at target only once the wheel has been SEEN speeding up again: right after a short
+                // pulse the rpm sample can still be at/above target (regen starts ~0.25 s late, rpm frames
+                // ~5 Hz), which started the next pulse with no recovery (tests_v2 3000 rpm runs 5 and 7).
+                if ((dipRiseMs && rpm >= auTargetRpm) || now - dipT0 >= 12000) {
                     if (rpm < auTargetRpm) eventLog("AUTO TEST: PULSE %u: target not reached again in 12 s (%u rpm)", dipIdx + 1, rpm);
                     dipIdx++; dipPhase = 0; dipT0 = now;
                 }
@@ -2306,6 +2336,70 @@ void standAutoTick() {
         if (now - auT0 >= AUTO_PAUSE_MS) { auRun++; auState = AU_GRIP; auT0 = now; }
         break;
     }
+}
+
+
+// ---- pop detection + saving (loop task) ----
+static PopS* popCopy = nullptr; static volatile uint32_t popCopyN = 0; static uint32_t popFileNo = 0;
+static char popPath[40];
+static void popWriteJob(void*) {                          // runs in the SD writer task
+    SD_MMC.mkdir("/spotter/pops");
+    File f = SD_MMC.open(popPath, FILE_WRITE);
+    if (!f) { eventLog("POP: could not open %s", popPath); popCopyN = 0; return; }
+    f.println("ms,pitch_deg,rate_dps,rider_v,dash_v,rpm,phase_a,line_a,brake,gov_cut");
+    static char line[96]; uint32_t t0 = popCopy[0].ms; size_t bytes = 0;
+    for (uint32_t i = 0; i < popCopyN; i++) {
+        const PopS& p = popCopy[i];
+        int L = snprintf(line, sizeof(line), "%lu,%.1f,%.1f,%.2f,%.2f,%u,%.1f,%.1f,%u,%u\n", (unsigned long)(p.ms - t0), p.pitch10 / 10.0f, p.rate10 / 10.0f,
+                         p.reqMv / 1000.0f, p.outMv / 1000.0f, p.rpm, p.phase10 / 10.0f, p.line10 / 10.0f, p.brake, p.cut);
+        bytes += f.write((const uint8_t*)line, L);
+    }
+    f.close();
+    eventLog("POP: saved %s (%lu samples, %u bytes)", popPath, (unsigned long)popCopyN, (unsigned)bytes);
+    popCopyN = 0;
+}
+static void popTick(float pitch) {
+    static bool in = false; static uint32_t startW = 0, startMs = 0, lowSince = 0, peakMs = 0, offMs = 0;
+    static float peak = 0, maxRate = 0, minRate = 0, offPitch = 0, offRate = 0, reqAtPeak = 0; static bool govActed = false, wasPushing = false;
+    if (!popRing) {
+        popRing = (PopS*)heap_caps_calloc(POP_RING, sizeof(PopS), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        popCopy = (PopS*)heap_caps_calloc(POP_RING, sizeof(PopS), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!popRing || !popCopy) { eventLog("POP: recorder disabled (no memory)"); return; }
+        Preferences pp; pp.begin("pops", true); popFileNo = pp.getULong("n", 0); pp.end();
+    }
+    if (!popCopy || standAutoRunning() || !isfinite(pitch)) return;
+    uint32_t now = millis(), w = popW;
+    float rate = govRateDps, out = lastDacV, req = lastReqV;
+    if (!in) {
+        if (pitch >= POP_START_DEG) {
+            in = true; startMs = now; startW = w > POP_PRE ? w - POP_PRE : 0; lowSince = 0;
+            peak = pitch; peakMs = now; maxRate = rate; minRate = rate; offMs = 0; govActed = false; wasPushing = out > 1.0f; reqAtPeak = req;
+        }
+        return;
+    }
+    if (pitch > peak) { peak = pitch; peakMs = now; reqAtPeak = req; }
+    if (rate > maxRate) maxRate = rate;
+    if (rate < minRate) minRate = rate;
+    if (out < req - 0.05f) govActed = true;
+    if (out > 1.0f) wasPushing = true;
+    if (!offMs && wasPushing && out < 0.9f && pitch > POP_START_DEG) { offMs = now; offPitch = pitch; offRate = rate; }   // power came off (rider or dash)
+    if (pitch < POP_END_DEG) { if (!lowSince) lowSince = now; } else lowSince = 0;
+    bool end = (lowSince && now - lowSince >= 500) || now - startMs >= POP_MAX_MS;
+    if (!end) return;
+    in = false;
+    popFileNo++;
+    char after[96] = "power never came off";
+    if (offMs) snprintf(after, sizeof(after), "power off at %.1f deg rising %.0f deg/s -> kept rising %+.1f deg for %.2f s", offPitch, offRate, peak - offPitch, peakMs > offMs ? (peakMs - offMs) / 1000.0f : 0.0f);
+    eventLog("POP %lu (%s): peak %.1f deg %.2f s after 5 deg, max rise %.0f deg/s, max fall %.0f deg/s, %s, rider throttle at peak %.2f V, governor %s",
+             (unsigned long)popFileNo, govMode == GOV_MODE_HOLD ? "HOLD" : "LIMIT", peak, (peakMs - startMs) / 1000.0f,
+             maxRate, -minRate, after, reqAtPeak, govActed ? "ACTED" : "did not act");
+    uint32_t n = w - startW; if (n > POP_RING - 20) { n = POP_RING - 20; startW = w - n; }
+    if (popCopyN) { eventLog("POP %lu: not saved to SD (previous pop still being written)", (unsigned long)popFileNo); return; }
+    for (uint32_t i = 0; i < n; i++) popCopy[i] = popRing[(startW + i) % POP_RING];
+    popCopyN = n;
+    snprintf(popPath, sizeof(popPath), "/spotter/pops/pop_%04lu.csv", (unsigned long)popFileNo);
+    Preferences pp; pp.begin("pops", false); pp.putULong("n", popFileNo); pp.end();
+    if (!logRunInWriter(popWriteJob, nullptr)) { eventLog("POP %lu: SD writer busy, not saved", (unsigned long)popFileNo); popCopyN = 0; }
 }
 
 static bool tapRequireLift = false;   // set by one-shot buttons: ignore auto-repeat until finger lifts
@@ -2451,7 +2545,8 @@ static void handleTapInner(int16_t tx, int16_t ty) {
         if (tx >= 240 && tx <= 260 && ty >= 10 && ty <= 70) {           // MODE / HOLD - / HOLD +
             tapRequireLift = true;
             if (ty < 30) {
-                govMode = (govMode == GOV_MODE_HOLD) ? GOV_MODE_LIMIT : GOV_MODE_HOLD;
+                if (standAutoRunning()) { toast("STOP THE TEST FIRST"); return; }
+                govMode = govMode == GOV_MODE_HOLD ? GOV_MODE_LIMIT : GOV_MODE_HOLD;   // (OBSERVE mode parked for later)
                 eventLog("GOV MODE: %s (hold target %.0f deg, cutoff %.0f deg)", govMode == GOV_MODE_HOLD ? "HOLD" : "LIMIT", holdTargetDeg, targetPitchCut);
                 toastMessage = govMode == GOV_MODE_HOLD ? "WHEELIE HOLD" : "LIMIT MODE";
             } else if (govMode == GOV_MODE_HOLD) {
@@ -3137,6 +3232,7 @@ void loop() {
     if (standAutoRunning() && currentWindow != WIN_WHEELIE) standAutoStop("left the screen");
     if (standTestPct && !standAutoRunning()) { standCut = true; standTestPct = 0; guardLatch = true; }   // never armed without a run
     standAutoTick();
+    popTick(relPitchNow());
     if (standTestOffMsg) { standTestOffMsg = false; toast("STAND TEST OFF"); }
     {   static uint32_t sdWarnMs = 0;                     // SD card not writing / missing: say so on screen every 30 s
         LogStatus lsd; logGetStatus(lsd);

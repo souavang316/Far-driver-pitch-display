@@ -1909,11 +1909,11 @@ static void updateWheelie(float pitch, bool isZeroing) {
     bool near = wheelieGovEnabled && pitch >= targetPitchCut - 10.0f;
     uint32_t pCol = !wheelieGovEnabled ? C_GRAY : (over ? C_RED : (near ? C_YELLOW : C_LIME));
     setTextF(W.pitch, "%.1f", pitch); setTextCol(W.pitch, pCol);
-    bool hold = govMode == GOV_MODE_HOLD;
+    bool hold = govMode == GOV_MODE_HOLD; bool obs = false;
     styleBtn(W.mode, hold ? C_CYAN : C_BTN, C_CYAN, hold ? C_INK : C_CYAN, hold ? "HOLD" : "LIMIT");
     {   char hb[10]; fmtAngle(hb, sizeof(hb), holdTargetDeg); setText(W.holdVal, hb); }
     setHidden(W.holdLbl, !hold); setHidden(W.holdVal, !hold); setHidden(W.hMinus.box, !hold); setHidden(W.hPlus.box, !hold);
-    setHidden(W.test.box, hold); setHidden(W.autoT.box, hold); setHidden(W.gCoast.box, hold); setHidden(W.gBrake.box, hold);
+    setHidden(W.test.box, hold || obs); setHidden(W.autoT.box, hold || obs); setHidden(W.gCoast.box, hold || obs); setHidden(W.gBrake.box, hold || obs);
     {   static char tb[24]; snprintf(tb, sizeof(tb), "%u RPM\nGND %.0f MPH", (unsigned)standSelRpmGet(), standSelGndRpmGet() * 0.0139f);
         styleBtn(W.test, C_BTN, C_YELLOW, C_YELLOW, tb);
         bool ar = standAutoRunning(); uint8_t gm = standAutoGround();

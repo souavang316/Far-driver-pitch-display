@@ -1,0 +1,54 @@
+#include <cstdio>
+#include <cstdint>
+#include <cstring>
+#include <cstdarg>
+#include <cmath>
+#include <cstdlib>
+#include <string>
+#include <algorithm>
+using std::isfinite;
+template<class T,class L,class H> T constrain(T v, L lo, H hi){ return v<lo?lo:(v>hi?hi:v); }
+static uint32_t nowMs=1000; static uint32_t millis(){ return nowMs; }
+#define MALLOC_CAP_SPIRAM 1
+#define MALLOC_CAP_8BIT 2
+static void* heap_caps_calloc(size_t n,size_t s,int){ return calloc(n,s); }
+struct { uint16_t motorRPM=0; float phaseAmps=0, lineAmps=0; } fd; struct { bool brake=false; } fdCfg;
+#define GOV_MODE_LIMIT 0
+#define GOV_MODE_HOLD 1
+#define GOV_MODE_OBSERVE 2
+static uint8_t govMode=GOV_MODE_LIMIT; static float govRateDps=0, lastDacV=0.6f, lastReqV=0.6f;
+static bool standAutoRunning(){ return false; }
+static char evts[20][300]; static int ne=0;
+static void eventLog(const char* f, ...){ va_list a; va_start(a,f); vsnprintf(evts[ne%20],300,f,a); va_end(a); printf("   EVT %s\n",evts[ne%20]); ne++; }
+struct Preferences { void begin(const char*,bool){} uint32_t getULong(const char*,uint32_t d){ return d; } void putULong(const char*,uint32_t){} void end(){} };
+// fake SD
+struct File { std::string* buf=nullptr; operator bool() const { return buf!=nullptr; } void println(const char* s){ *buf+=s; *buf+="\n"; } size_t write(const uint8_t* d,size_t n){ buf->append((const char*)d,n); return n; } void close(){} };
+static std::string files[8]; static int nf=0; static std::string lastName;
+struct { void mkdir(const char*){} File open(const char* p,int){ lastName=p; File f; f.buf=&files[nf++%8]; f.buf->clear(); return f; } } SD_MMC;
+#define FILE_WRITE 1
+static void (*job)(void*)=nullptr; static bool logRunInWriter(void (*j)(void*), void*){ if(job) return false; job=j; return true; }
+#include "pop.inc"
+static float pitch=0, rate=0;
+static void tick(){ nowMs+=10; popSample(pitch, rate, lastReqV, lastDacV); govRateDps=rate; popTick(pitch); }
+static void runWriter(){ if(job){ auto j=job; j(nullptr); job=nullptr; } }
+int main(){
+  int fails=0; auto check=[&](bool c,const char* m){ if(!c){ printf("  FAIL: %s\n",m); fails++; } };
+  printf("P1. Normal pop: rider pins it, rolls off at 20 deg, front coasts up to ~27 deg, lands\n");
+  for(int i=0;i<200;i++) tick();                                     // 2 s level
+  lastReqV=3.5f; lastDacV=3.5f;
+  for(int i=0;i<120;i++){ rate=fminf(rate+3,80); pitch+=rate*0.01f; if(pitch>=20){ lastReqV=0.6f; lastDacV=0.6f; } if(lastDacV<1) { rate-=8; } tick(); if(pitch>=20 && lastDacV<1) break; }
+  while(rate>-60 || pitch>2){ if(lastDacV<1) rate-=4; if(rate<-60) rate=-60; pitch+=rate*0.01f; if(pitch<0){ pitch=0; rate=0; } tick(); if(pitch==0) break; }
+  for(int i=0;i<100;i++) tick();
+  runWriter();
+  check(ne>=2 && strstr(evts[0],"POP 1") && strstr(evts[0],"power off at"),"P1 summary");
+  check(files[0].find("ms,pitch_deg")==0 && std::count(files[0].begin(),files[0].end(),'\n')>150,"P1 file content");
+  printf("   file %s: %zu lines\n",lastName.c_str(),(size_t)std::count(files[0].begin(),files[0].end(),'\n'));
+  printf("P2. Long wheelie held 15 s -> recorded up to 12 s, then a new pop starts\n");
+  ne=0; pitch=15; rate=0; lastReqV=lastDacV=2.0f; for(int i=0;i<1500;i++) tick(); runWriter();
+  check(strstr(evts[0],"POP 2")!=nullptr,"P2 split at 12 s");
+  pitch=0; for(int i=0;i<200;i++) tick(); runWriter();
+  printf("P3. Two pops back-to-back while the SD writer is still busy -> second summary logged, file skipped (no crash)\n");
+  ne=0; for(int k=0;k<2;k++){ pitch=10; for(int i=0;i<100;i++) tick(); pitch=0; for(int i=0;i<80;i++) tick(); }
+  bool skipped=false; for(int i=0;i<ne;i++) if(strstr(evts[i],"not saved")) skipped=true; check(skipped,"P3 busy handled"); runWriter();
+  printf("\n%s\n",fails?"SOME CHECKS FAILED":"ALL CHECKS PASSED");
+}

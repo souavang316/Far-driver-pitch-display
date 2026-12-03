@@ -279,7 +279,10 @@ void standAutoTick() {
                     eventLog("AUTO TEST: PULSE %u: wheel speeding up again %.2f s after the pulse (throttle %.1f%%)", dipIdx + 1, (now - dipT0) / 1000.0f, auDrive);
                 }
                 if (rpm != dipLastRpm) dipLastRpm = rpm;
-                if (rpm >= auTargetRpm || now - dipT0 >= 12000) {
+                // Back at target only once the wheel has been SEEN speeding up again: right after a short
+                // pulse the rpm sample can still be at/above target (regen starts ~0.25 s late, rpm frames
+                // ~5 Hz), which started the next pulse with no recovery (tests_v2 3000 rpm runs 5 and 7).
+                if ((dipRiseMs && rpm >= auTargetRpm) || now - dipT0 >= 12000) {
                     if (rpm < auTargetRpm) eventLog("AUTO TEST: PULSE %u: target not reached again in 12 s (%u rpm)", dipIdx + 1, rpm);
                     dipIdx++; dipPhase = 0; dipT0 = now;
                 }
@@ -347,4 +350,5 @@ void standAutoTick() {
         break;
     }
 }
+
 
