@@ -13,20 +13,27 @@
 
 int fdIdx(const char* key);                // main.cpp
 
-struct Allow { const char* key; float lo, hi; float maxRel; const char* label; };   // maxRel: largest change per save (0 = any)
+// maxRel: largest change per save as a fraction of the controller value (0 = any)
+// maxAbs: largest change per save in the card's units (0 = any)
+struct Allow { const char* key; float lo, hi; float maxRel, maxAbs; const char* label; };
 static const Allow ALLOW[] = {
-    { "th_start", 0.50f, 2.00f, 0,     "THR LOW" },
-    { "th_end",   2.50f, 4.90f, 0,     "THR HIGH" },
-    { "line_max", 10,    450,   0.25f, "LINE A" },
-    { "p_cmline", 10,    450,   0.25f, "BOOST LINE" },
-    { "p_cmph",   10,    850,   0.25f, "BOOST PH" },
-    { "t_decel",  4,     224,   0,     "DEC" },
-    { "t_return", 0,     192,   0,     "RETURN" },
-    { "ph_max",   10,    850,   0.25f, "PHASE A" },
-    { "t_accel",  2,     224,   0,     "ACC" },
+    { "th_start", 0.50f, 2.00f, 0,     0, "THR LOW" },
+    { "th_end",   2.50f, 4.90f, 0,     0, "THR HIGH" },
+    { "line_max", 10,    450,   0.25f, 0, "LINE A" },
+    { "p_cmline", 10,    450,   0.25f, 0, "BOOST LINE" },
+    { "p_cmph",   10,    850,   0.25f, 0, "BOOST PH" },
+    { "t_decel",  4,     224,   0,     0, "DEC" },
+    { "t_return", 0,     192,   0,     0, "RETURN" },
+    { "ph_max",   10,    850,   0.25f, 0, "PHASE A" },
+    { "t_accel",  2,     224,   0,     0, "ACC" },
+    // regen: reg 0x30 / 0x31, whole word = amps (confirmed: app change 10/15 -> 5/10 showed up as 0x30 10->5, 0x31 15->10)
+    { "ebs_amp",  0,     30,    0,     5, "BRAKE A" },
+    { "r_maxbrk", 0,     30,    0,     5, "MAX BRAKE A" },
 };
 #define ALLOW_N (sizeof(ALLOW) / sizeof(ALLOW[0]))
-static const uint8_t ALLOWED_ADDR[] = { 0x08, 0x19, 0x26, 0x27, 0x2B, 0x2C, 0x2D, 0x2F };
+static const uint8_t ALLOWED_ADDR[] = { 0x08, 0x19, 0x26, 0x27, 0x2B, 0x2C, 0x2D, 0x2F, 0x30, 0x31 };
+#define REG_BRAKE    0x30
+#define REG_MAXBRAKE 0x31
 
 static const Allow* allowOf(int i) {
     if (i < 0 || i >= FD_PARAM_COUNT) return nullptr;
@@ -63,6 +70,18 @@ static int jobFor(uint8_t addr) {
     return nJobs++;
 }
 
+static int jobFind(uint8_t addr) { for (int k = 0; k < nJobs; k++) if (jobs[k].addr == addr) return k; return -1; }
+// Brake Current <= Max Brake Current after the plan runs. A register not in the plan counts with what the
+// controller streams NOW (so the check also catches the phone app changing the other one between taps).
+static bool regenPairOk(bool useNew) {
+    int kB = jobFind(REG_BRAKE), kM = jobFind(REG_MAXBRAKE);
+    if (kB < 0 && kM < 0) return true;                             // no regen register in the plan
+    uint16_t b = kB >= 0 ? (useNew ? jobs[kB].newW : jobs[kB].oldW) : fdMem[REG_BRAKE];
+    uint16_t m = kM >= 0 ? (useNew ? jobs[kM].newW : jobs[kM].oldW) : fdMem[REG_MAXBRAKE];
+    if ((kB < 0 && !fdMemHas(REG_BRAKE)) || (kM < 0 && !fdMemHas(REG_MAXBRAKE))) return false;   // other half unknown: refuse
+    return b <= m;
+}
+
 static St stNow() { return st; }
 int fdWritePlan(char* msg, size_t msgLen) {
     if (stNow() != 0) { snprintf(msg, msgLen, "WRITE IN PROGRESS"); return 0; }   // never touch the plan mid-sequence
@@ -85,6 +104,7 @@ int fdWritePlan(char* msg, size_t msgLen) {
         float v = fdParams[i].val;
         if (v < A->lo || v > A->hi) { skipped++; why = "OUT OF SAFE RANGE"; continue; }
         if (A->maxRel > 0 && ctrl > 0 && fabsf(v - ctrl) > ctrl * A->maxRel + 1e-3f) { skipped++; why = "MAX 25% CHANGE PER SAVE"; continue; }
+        if (A->maxAbs > 0 && fabsf(v - ctrl) > A->maxAbs + 1e-3f) { skipped++; why = "MAX 5 A CHANGE PER SAVE"; continue; }
         uint32_t raw = (uint32_t)lroundf(v / mul);
         uint32_t maxRaw = (bits >= 16) ? 0xFFFF : ((1u << bits) - 1);
         if (raw > maxRaw) { skipped++; why = "OUT OF RANGE"; continue; }
@@ -101,6 +121,11 @@ int fdWritePlan(char* msg, size_t msgLen) {
         float lo = (jobs[k].newW & 0xFF) * 0.05f, hi = (jobs[k].newW >> 8) * 0.05f;
         if (hi < lo + 1.0f) { jobs[k].newW = jobs[k].oldW; skipped++; why = "THROTTLE HIGH TOO CLOSE TO LOW"; }
     }
+    // regen sanity on the final words: Brake Current never above Max Brake Current
+    if (!regenPairOk(true)) {
+        for (int k = 0; k < nJobs; k++) if (jobs[k].addr == REG_BRAKE || jobs[k].addr == REG_MAXBRAKE) jobs[k].newW = jobs[k].oldW;
+        skipped++; why = "BRAKE A ABOVE MAX BRAKE A";
+    }
     // drop no-op registers, and un-plan every card that lived in a dropped register
     for (int k = 0; k < nJobs; ) {
         if (jobs[k].newW == jobs[k].oldW) {
@@ -111,6 +136,14 @@ int fdWritePlan(char* msg, size_t msgLen) {
             }
             jobs[k] = jobs[--nJobs];
         } else k++;
+    }
+    // both regen registers changing: order them so Brake is never above Max Brake between the two writes
+    // (raising Brake past the old Max -> Max first; lowering Max below the old Brake -> Brake first)
+    {   int kB = jobFind(REG_BRAKE), kM = jobFind(REG_MAXBRAKE);
+        if (kB >= 0 && kM >= 0) {
+            bool maxFirst = jobs[kB].newW > jobs[kM].oldW;
+            if ((maxFirst && kB < kM) || (!maxFirst && kM < kB)) { Job t = jobs[kB]; jobs[kB] = jobs[kM]; jobs[kM] = t; }
+        }
     }
     // the list the rider confirms is built from exactly what is left
     int cards = 0;
@@ -203,6 +236,7 @@ bool fdWriteCommit(bool stopped, bool released, char* msg, size_t msgLen) {
     if (!released)    { snprintf(msg, msgLen, "RELEASE THE THROTTLE FIRST"); return false; }
     // the plan must still match what the controller has now
     for (int k = 0; k < nJobs; k++) if (fdMem[jobs[k].addr] != jobs[k].oldW) { snprintf(msg, msgLen, "CONTROLLER CHANGED - SAVE AGAIN"); nJobs = 0; memset(planned, 0, sizeof(planned)); return false; }
+    if (!regenPairOk(true)) { snprintf(msg, msgLen, "CONTROLLER CHANGED - SAVE AGAIN"); nJobs = 0; memset(planned, 0, sizeof(planned)); return false; }   // e.g. Max Brake lowered in the app
     char name[40];
     if (!fdBackupToSd(name, sizeof(name))) { snprintf(msg, msgLen, "SD BACKUP FAILED - NOT WRITING"); return false; }
     eventLog("CTRL WRITE: backup %s written, %d register(s) to write via %s", name, nJobs, fdBleLinked() ? "Bluetooth" : "wire");
@@ -388,8 +422,9 @@ void fdWriteTick(bool stopped, bool released) {
     }
     case W_REVERT:
         if (cur < revertUpTo && cur < nJobs) {
-            if (now - tState > 150) {                             // space the writes out
-                sendWrite(jobs[cur].addr, jobs[cur].oldW);
+            if (now - tState > 150) {                             // space the writes out; undo in REVERSE order of writing
+                int k = (revertUpTo < nJobs ? revertUpTo : nJobs) - 1 - cur;   // (keeps Brake <= Max Brake while undoing too)
+                sendWrite(jobs[k].addr, jobs[k].oldW);
                 cur++; tState = now;
             }
         } else {

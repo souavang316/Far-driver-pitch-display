@@ -44,6 +44,7 @@ static bool g_sdOk = true;
 void eventLog(const char* fmt, ...) { char b[300]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof(b), fmt, a); va_end(a); evlog.push_back(b); }
 void logGetStatus(LogStatus& o) { o = LogStatus(); o.sdOk = g_sdOk; }
 bool clockValid() { return false; }
+bool logRunInWriter(void (*)(void*), void*) { return false; }   // SD writer task: register snapshot not exercised here
 static bool g_bleLinked = true;
 static std::deque<uint8_t> bleRx; static std::vector<uint8_t> bleTx;
 void fdBleWrite(const uint8_t* d, size_t n) { if (g_bleLinked) bleTx.insert(bleTx.end(), d, d + n); }
@@ -63,12 +64,14 @@ struct Ctrl {
     int corruptEvery = 0;             // corrupt one stream byte every N frames (0 = never)
     int frame = 0; uint32_t nextMs = 0; int sent = 0;
     std::vector<WriteRec> writes; int saves = 0, badSys = 0, badFrames = 0, unknownCmd = 0;
+    int regenBad = 0;                 // times the controller held Brake (0x30) above Max Brake (0x31), even for a moment
     void init() {
         for (int a = 0; a < 256; a++) ram[a] = 0;
         // the rider's real values from events.txt (before the v17 bug)
         ram[0x08] = 0x5010; ram[0x19] = 0x008C; ram[0x26] = 0x0280; ram[0x27] = 0x03C0;
         ram[0x2B] = 0x0080; ram[0x2C] = 0x0300; ram[0x2D] = 0x0320; ram[0x2F] = 0x0080;
         ram[0x14] = 15; ram[0x15] = 7000; ram[0x0B] = 0x0042; ram[0x1A] = 0x0005; ram[0x21] = 0x0021;
+        ram[0x30] = 5; ram[0x31] = 10;                                  // regen: Brake 5 A, Max Brake 10 A (ride 38)
         memcpy(flash, ram, sizeof(ram));
     }
     void powerCycle() { memcpy(ram, flash, sizeof(ram)); }
@@ -84,7 +87,7 @@ struct Ctrl {
                 uint16_t v = f[4] | (f[5] << 8);
                 writes.push_back({ f[2], v, g_ms });
                 if (f[2] == 0xA0) { if (v == 0x0488) { saves++; memcpy(flash, ram, sizeof(ram)); } else badSys++; }
-                else if (!ignoreWrites) ram[f[2]] = offByOne ? v + 1 : v;
+                else if (!ignoreWrites) { ram[f[2]] = offByOne ? v + 1 : v; if (ram[0x30] > ram[0x31]) regenBad++; }
             } else if (f[1] == 0x13) { /* open / keep-alive */ }
             else unknownCmd++;
             i += 8;
@@ -138,11 +141,12 @@ static std::string lastSaveToast;
 static std::string saveTap() { const char* t = fdSaveTap(fd.commsActive && S_stopped, S_released, dashSave); lastSaveToast = t ? t : "(dash save toast)"; toasts.push_back(lastSaveToast); return lastSaveToast; }
 
 // ---------------------------------------------------------------- checks
-static int fails = 0, checks = 0;
 #define CHECK(cond, ...) do { checks++; if (!(cond)) { fails++; printf("   FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 static bool has(const std::string& s, const char* sub) { return s.find(sub) != std::string::npos; }
 
+static int fails = 0, checks = 0;
 static void freshBoot(bool ble = true) {
+    checks++; if (C.regenBad) { fails++; printf("   FAIL: controller held Brake above Max Brake %d time(s) in the previous scenario\n", C.regenBad); }
     g_ms += 100000;
     C = Ctrl(); C.init(); C.useBle = ble;
     g_bleLinked = true; g_sdOk = true; S_stopped = S_released = true;
@@ -312,13 +316,61 @@ static void scenarios(bool ble) {
     { auto t = saveTap(); CHECK(has(t, "ACC 128->136") && !has(t, "THR LOW") && !has(t, "THR HIGH") && has(t, "TOO CLOSE"), "toast='%s'", t.c_str()); }
     saveTap(); run(8000); CHECK(C.ram[0x08] == 0x5010 && C.ram[0x2F] == 136, "08=%04X 2F=%u", C.ram[0x08], C.ram[0x2F]);
 
+    int iBrk = P("ebs_amp"), iMaxB = P("r_maxbrk");
+    auto setRegen = [&](uint16_t b, uint16_t m) { C.ram[0x30] = b; C.ram[0x31] = m; memcpy(C.flash, C.ram, sizeof(C.ram)); run(4000); };
+    auto writeIdx = [&](uint8_t a, uint16_t v) { for (size_t k = 0; k < C.writes.size(); k++) if (C.writes[k].addr == a && C.writes[k].val == v) return (int)k; return -1; };
+
+    printf("[%s] 30 regen: READ, Brake 5->10 A (Max 10) -> written + saved, survives power cycle\n", L);
+    freshBoot(ble); READ(); CHECK(fdParams[iBrk].val == 5 && fdParams[iMaxB].val == 10, "READ brake %g max %g", fdParams[iBrk].val, fdParams[iMaxB].val);
+    keypad(iBrk, 10); { auto t = saveTap(); CHECK(has(t, "TAP SAVE AGAIN TO WRITE: BRAKE A 5->10"), "toast='%s'", t.c_str()); }
+    saveTap(); run(8000); C.powerCycle();
+    CHECK(C.ram[0x30] == 10 && C.ram[0x31] == 10 && C.saves == 1, "30=%u 31=%u saves %d", C.ram[0x30], C.ram[0x31], C.saves);
+    for (auto& w : C.writes) CHECK(w.addr == 0x30 || w.addr == 0xA0, "unexpected reg 0x%02X", w.addr);
+
+    printf("[%s] 31 regen: more than 5 A per save -> refused, nothing sent\n", L);
+    freshBoot(ble); READ(); keypad(iMaxB, 16); { auto t = saveTap(); CHECK(has(t, "MAX 5 A"), "toast='%s'", t.c_str()); } saveTap(); run(8000); noWritesAtAll("31a");
+    freshBoot(ble); READ(); keypad(iMaxB, 4); { auto t = saveTap(); CHECK(has(t, "MAX 5 A"), "toast='%s'", t.c_str()); } saveTap(); run(8000); noWritesAtAll("31b");
+    freshBoot(ble); READ(); keypad(iMaxB, 15); saveTap(); saveTap(); run(8000); CHECK(C.ram[0x31] == 15 && C.saves == 1, "max 10->15 (exactly 5 A) 31=%u", C.ram[0x31]);
+
+    printf("[%s] 32 regen: Brake above Max Brake -> refused, nothing sent\n", L);
+    freshBoot(ble); READ(); keypad(iBrk, 10); keypad(iMaxB, 7); { auto t = saveTap(); CHECK(has(t, "ABOVE MAX BRAKE") && !has(t, "TAP SAVE AGAIN"), "toast='%s'", t.c_str()); } saveTap(); run(8000); noWritesAtAll("32a");
+    freshBoot(ble); READ(); keypad(iBrk, 9); keypad(iAcc, 136);                  // Brake 5->9 alone would pass, but Max stays 10: OK
+    { auto t = saveTap(); CHECK(has(t, "BRAKE A 5->9") && has(t, "ACC 128->136"), "toast='%s'", t.c_str()); } saveTap(); run(10000);
+    CHECK(C.ram[0x30] == 9 && C.ram[0x2F] == 136, "30=%u 2F=%u", C.ram[0x30], C.ram[0x2F]);
+
+    printf("[%s] 33 regen: above the 30 A cap -> refused\n", L);
+    freshBoot(ble); setRegen(25, 28); READ(); keypad(iMaxB, 32); { auto t = saveTap(); CHECK(has(t, "OUT OF SAFE RANGE"), "toast='%s'", t.c_str()); } saveTap(); run(8000); noWritesAtAll("33");
+
+    printf("[%s] 34 regen: both raised past the old Max -> Max written FIRST, Brake never above Max\n", L);
+    freshBoot(ble); setRegen(10, 10); READ(); keypad(iBrk, 15); keypad(iMaxB, 15); saveTap(); saveTap(); run(12000);
+    CHECK(C.ram[0x30] == 15 && C.ram[0x31] == 15 && C.saves == 1, "30=%u 31=%u saves %d", C.ram[0x30], C.ram[0x31], C.saves);
+    CHECK(writeIdx(0x31, 15) >= 0 && writeIdx(0x30, 15) > writeIdx(0x31, 15), "order: max at %d, brake at %d", writeIdx(0x31, 15), writeIdx(0x30, 15));
+    printf("[%s] 34b regen: both lowered below the old Brake -> Brake written FIRST\n", L);
+    freshBoot(ble); setRegen(10, 10); READ(); keypad(iBrk, 5); keypad(iMaxB, 6); saveTap(); saveTap(); run(12000);
+    CHECK(C.ram[0x30] == 5 && C.ram[0x31] == 6, "30=%u 31=%u", C.ram[0x30], C.ram[0x31]);
+    CHECK(writeIdx(0x30, 5) >= 0 && writeIdx(0x31, 6) > writeIdx(0x30, 5), "order: brake at %d, max at %d", writeIdx(0x30, 5), writeIdx(0x31, 6));
+    printf("[%s] 34c regen: both raised, wheel moves after the first write -> undone in reverse, NO save\n", L);
+    freshBoot(ble); setRegen(10, 10); READ(); keypad(iBrk, 15); keypad(iMaxB, 15); saveTap(); saveTap(); run(400); S_stopped = false; run(8000); S_stopped = true;
+    CHECK(C.saves == 0 && C.ram[0x30] == 10 && C.ram[0x31] == 10, "saves %d 30=%u 31=%u", C.saves, C.ram[0x30], C.ram[0x31]);
+
+    printf("[%s] 34d regen: both raised, wheel moves after BOTH were sent -> undone Brake first, then Max\n", L);
+    freshBoot(ble); setRegen(10, 10); READ(); keypad(iBrk, 15); keypad(iMaxB, 15); saveTap(); saveTap();
+    for (int k = 0; k < 2000 && writeIdx(0x30, 15) < 0; k++) run(5);
+    S_stopped = false; run(8000); S_stopped = true;
+    CHECK(writeIdx(0x30, 15) >= 0, "brake write never sent");
+    CHECK(C.saves == 0 && C.ram[0x30] == 10 && C.ram[0x31] == 10, "saves %d 30=%u 31=%u", C.saves, C.ram[0x30], C.ram[0x31]);
+    CHECK(writeIdx(0x30, 10) >= 0 && writeIdx(0x31, 10) > writeIdx(0x30, 10), "undo order: brake at %d, max at %d", writeIdx(0x30, 10), writeIdx(0x31, 10));
+
+    printf("[%s] 35 regen: phone app lowers Max Brake between the taps (only Brake planned) -> refused\n", L);
+    freshBoot(ble); READ(); keypad(iBrk, 10); saveTap(); C.ram[0x31] = 8; run(3000); { auto t = saveTap(); CHECK(has(t, "CONTROLLER CHANGED"), "toast='%s'", t.c_str()); } run(8000); noWritesAtAll("35");
+
     printf("[%s] 25 only the reset-proof SAVE system command is ever sent\n", L);
     CHECK(C.badSys == 0 && C.unknownCmd == 0 && C.badFrames == 0, "badSys %d unknown %d badFrames %d", C.badSys, C.unknownCmd, C.badFrames);
 }
 
 // ---------------------------------------------------------------- random fuzz with invariants
 static void fuzz(int seeds, int steps) {
-    const char* writableKeys[] = { "th_start", "th_end", "line_max", "p_cmline", "p_cmph", "t_decel", "t_return", "ph_max", "t_accel" };
+    const char* writableKeys[] = { "th_start", "th_end", "line_max", "p_cmline", "p_cmph", "t_decel", "t_return", "ph_max", "t_accel", "ebs_amp", "r_maxbrk" };
     std::vector<int> W; for (auto k : writableKeys) W.push_back(P(k));
     long totalWrites = 0, totalSaves = 0, totalCommits = 0;
     for (int seed = 1; seed <= seeds; seed++) {
@@ -355,6 +407,7 @@ static void fuzz(int seeds, int steps) {
                         const Allow* A = allowOf(i); float v = fdParams[i].val, c; fdCtrlValue(i, c);
                         CHECK(v >= A->lo - 1e-3 && v <= A->hi + 1e-3, "seed %d: %s=%g outside safe range", seed, fdParams[i].key, v);
                         if (A->maxRel > 0) CHECK(fabsf(v - c) <= c * A->maxRel + 1e-3, "seed %d: %s %g->%g over 25%%", seed, fdParams[i].key, c, v);
+                        if (A->maxAbs > 0) CHECK(fabsf(v - c) <= A->maxAbs + 1e-3, "seed %d: %s %g->%g over %g per save", seed, fdParams[i].key, c, v, A->maxAbs);
                     }
                 } else if (has(t, "WRITING")) { totalCommits++; CHECK(armedBefore, "seed %d: write started without a listed plan", seed); }
                 handTouched.clear(); for (int i = 0; i < FD_PARAM_COUNT; i++) if (fdTouched(i)) handTouched.insert(i);
@@ -367,6 +420,8 @@ static void fuzz(int seeds, int steps) {
             else if (a < 74) { C.powerCycle(); }
             else run(50 + R(4000));
             run(5);
+            // ---- the controller never holds Brake above Max Brake (the sim starts at 5/10; only the dash writes them)
+            CHECK(C.ram[0x30] <= C.ram[0x31], "seed %d step %d: controller Brake %u above Max Brake %u", seed, s, C.ram[0x30], C.ram[0x31]);
             // ---- invariants on every frame the controller received
             for (; seenWrites < C.writes.size(); seenWrites++) {
                 const WriteRec& w = C.writes[seenWrites];
@@ -386,6 +441,7 @@ static void fuzz(int seeds, int steps) {
                 }
             }
         }
+        CHECK(C.regenBad == 0, "seed %d: controller held Brake above Max Brake %d time(s)", seed, C.regenBad);
         if (C.badSys || C.unknownCmd || C.badFrames) { fails++; printf("   FAIL seed %d: bad frames %d/%d/%d\n", seed, C.badSys, C.unknownCmd, C.badFrames); }
     }
     printf("fuzz: %d runs x %d actions, %ld commits, %ld register writes, %ld saves checked\n", seeds, steps, totalCommits, totalWrites, totalSaves);

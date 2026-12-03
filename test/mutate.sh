@@ -32,3 +32,18 @@ run "M7 re-plan allowed mid-write" "$M
 r('if (stNow() != 0) { snprintf(m, sizeof(m), \"WRITE IN PROGRESS - WAIT\"); return m; }','')
 r('if (stNow() != 0) { snprintf(msg, msgLen, \"WRITE IN PROGRESS\"); return 0; }','')
 open(p,'w').write(s)"
+run "M8 regen: no 5 A per-save limit" "$M
+r('if (A->maxAbs > 0 && fabsf(v - ctrl) > A->maxAbs + 1e-3f)','if (0)')
+open(p,'w').write(s)"
+run "M9 regen: Brake above Max Brake allowed in the plan" "$M
+r('if (!regenPairOk(true)) {\n        for','if (0) {\n        for')
+open(p,'w').write(s)"
+run "M10 regen: no re-check at the 2nd tap (phone app lowered Max)" "$M
+r('if (!regenPairOk(true)) { snprintf(msg, msgLen, \"CONTROLLER CHANGED','if (0) { snprintf(msg, msgLen, \"CONTROLLER CHANGED')
+open(p,'w').write(s)"
+run "M11 regen: no write ordering (Brake briefly above Max)" "$M
+r('if ((maxFirst && kB < kM) || (!maxFirst && kM < kB))','if (0)')
+open(p,'w').write(s)"
+run "M12 undo in forward order (Brake briefly above Max while undoing)" "$M
+r('int k = (revertUpTo < nJobs ? revertUpTo : nJobs) - 1 - cur;','int k = cur;')
+open(p,'w').write(s)"

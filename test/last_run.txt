@@ -27,6 +27,15 @@
 [BT] 27 READ tapped WHILE writing -> write finishes normally, one save
 [BT] 28 five changes at once -> refused (max 4), nothing sent
 [BT] 29 throttle window rejected + Acc edited -> list shows ONLY Acc, only Acc sent
+[BT] 30 regen: READ, Brake 5->10 A (Max 10) -> written + saved, survives power cycle
+[BT] 31 regen: more than 5 A per save -> refused, nothing sent
+[BT] 32 regen: Brake above Max Brake -> refused, nothing sent
+[BT] 33 regen: above the 30 A cap -> refused
+[BT] 34 regen: both raised past the old Max -> Max written FIRST, Brake never above Max
+[BT] 34b regen: both lowered below the old Brake -> Brake written FIRST
+[BT] 34c regen: both raised, wheel moves after the first write -> undone in reverse, NO save
+[BT] 34d regen: both raised, wheel moves after BOTH were sent -> undone Brake first, then Max
+[BT] 35 regen: phone app lowers Max Brake between the taps (only Brake planned) -> refused
 [BT] 25 only the reset-proof SAVE system command is ever sent
 [WIRE] 1 no READ, edit Acc, SAVE x2 -> refused (TAP READ FIRST)
 [WIRE] 2 READ, Acc 128->136, SAVE x2 -> exactly one write + save
@@ -57,7 +66,16 @@
 [WIRE] 27 READ tapped WHILE writing -> write finishes normally, one save
 [WIRE] 28 five changes at once -> refused (max 4), nothing sent
 [WIRE] 29 throttle window rejected + Acc edited -> list shows ONLY Acc, only Acc sent
+[WIRE] 30 regen: READ, Brake 5->10 A (Max 10) -> written + saved, survives power cycle
+[WIRE] 31 regen: more than 5 A per save -> refused, nothing sent
+[WIRE] 32 regen: Brake above Max Brake -> refused, nothing sent
+[WIRE] 33 regen: above the 30 A cap -> refused
+[WIRE] 34 regen: both raised past the old Max -> Max written FIRST, Brake never above Max
+[WIRE] 34b regen: both lowered below the old Brake -> Brake written FIRST
+[WIRE] 34c regen: both raised, wheel moves after the first write -> undone in reverse, NO save
+[WIRE] 34d regen: both raised, wheel moves after BOTH were sent -> undone Brake first, then Max
+[WIRE] 35 regen: phone app lowers Max Brake between the taps (only Brake planned) -> refused
 [WIRE] 25 only the reset-proof SAVE system command is ever sent
-fuzz: 3000 runs x 200 actions, 14871 commits, 32744 register writes, 5129 saves checked
+fuzz: 3000 runs x 200 actions, 14920 commits, 32699 register writes, 5268 saves checked
 
-275204 checks, 0 FAILED
+887759 checks, 0 FAILED

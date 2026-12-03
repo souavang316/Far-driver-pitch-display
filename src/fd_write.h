@@ -6,6 +6,8 @@
 //   line_max           -> reg 0x19 (A x4)       p_cmline -> 0x26 (A x4)   p_cmph -> 0x27 (A x4)
 //   t_decel            -> reg 0x2B              t_return -> 0x2C low byte (free throttle)
 //   ph_max             -> reg 0x2D (A x4)       t_accel  -> 0x2F
+//   ebs_amp (Brake Current) -> reg 0x30 (A)    r_maxbrk (Max Brake Current) -> reg 0x31 (A)
+//     regen: 0..30 A, at most 5 A change per save, Brake never above Max Brake
 // Save = reg 0xA0 value 0x0488. Every other register / system command is refused in code.
 //
 // Sequence: SD backup -> write each register -> wait until the controller streams the new

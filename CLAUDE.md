@@ -54,7 +54,8 @@ g++ -std=gnu++17 -O2 -I../src -Ishim test.cpp -o /tmp/t
 **FarDriver data path.** The wire (UART 19200 on IO43/44) and BLE (`fd_ble.cpp`: service 0xFFE0, char 0xFFEC, a task-owned stream buffer) carry identical 16-byte frames (0xAA header, CRC16 tables in `fd_crc_tables.h`). Both feed one decoder in `fd_proto.cpp`, which fills a 256-word controller memory image (`fdMem`/`fdMemMs`). `fd_mirror.cpp` maps register bitfields onto the dash parameter table (`fd_params_table.h`, `fdParams[]`) as read-only data and also handles the SD backup.
 
 **Controller writes (`fd_write.cpp`).** This is the only code that writes to the controller. It is deliberately narrow:
-- An allow-list of 9 parameters and 8 register addresses. The only system command allowed is SAVE (reg 0xA0 = 0x0488).
+- An allow-list of 11 parameters and 10 register addresses. The only system command allowed is SAVE (reg 0xA0 = 0x0488).
+- Regen (Brake Current 0x30, Max Brake Current 0x31): 0–30 A, at most 5 A change per save, and Brake never above Max Brake, checked when the plan is built and again at the second tap. When both change, they are written in an order that keeps Brake ≤ Max Brake throughout, and a failed sequence is undone in reverse order.
 - The rider must have touched a card by hand (`fdTouch`) and tapped READ first.
 - Current limits can change by at most ±25% per save, and at most 4 changes go out at once.
 - The rider confirms with two taps.
