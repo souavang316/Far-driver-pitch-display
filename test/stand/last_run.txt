@@ -7,7 +7,7 @@
    out 3.85 V
 2. Throttle signal pulled to 5 V (broken throttle ground) - ADC saturates at 3.1 V
    out 0.85 V
-   recovered after release: 2.44 V
+   recovered after release: 2.42 V
 3. Governor on, cut 26: full throttle at various angles
    pitch  0.0 -> 3.85 V
    pitch 15.0 -> 3.85 V
@@ -18,11 +18,11 @@
    pitch 26.0 -> 0.85 V
    pitch 40.0 -> 0.85 V
 4. Angle sensor stops updating (gov on)
-   before 2.85 V, IMU frozen -> 0.85 V
+   before 2.84 V, IMU frozen -> 0.85 V
    NaN angle -> 0.85 V
 5. Guard trip (loop stalled) -> idle until release
    after stall, still holding: 0.85 V
-   released and twisted: 2.85 V
+   released and twisted: 2.84 V
 6. DAC stops answering -> relay off; DAC back -> idle until release
    relay 0 -> controller sees RAW rider throttle 3.00 V (stock path, governor bypassed)
    DAC back: relay 1 out 0.85 V
@@ -32,7 +32,7 @@
    SLOW lift 10 deg/s: trimming starts at 20.1 deg, full cut at 25.0 deg
    re-rise during return: 3.85 V -> 1.67 V (cutting stays instant)
    inside the zone, front sinks 22->18 deg: 2.77 V -> 3.85 V in 10 ms (feathering responds instantly)
-   roll off then twist again after a cut: 3.85 V immediately (full pop available)
+   roll off then twist again after a cut: 3.85 V within 20 ms (full pop available; 2 runs = grip filter)
 9. REPRO: riding level, throttle pinned, frame vibration +/-1.5 deg (gov on, cut 25)
    samples below full power: 0 of 500 (min 3.85 V)
 10. REPRO: front lands after a short pop, bounces, throttle pinned
@@ -53,7 +53,7 @@
 15. WHEELIE HOLD on a simulated bike (target 15, cutoff 25, throttle pinned)
    nominal            peak  20.5  then holds  15.2 +/-  3.0 deg (min   9.3)
    strong motor       peak  26.2  then holds  15.9 +/-  5.0 deg (min   8.4)
-   weak motor         peak  13.9  then holds  12.5 +/-  1.4 deg (min   9.0)
+   weak motor         peak  13.9  then holds  12.5 +/-  1.5 deg (min   8.9)
    slow controller    peak  19.8  then holds   9.5 +/-  7.2 deg (min   0.0)  LANDED
    heavier front      peak  17.1  then holds  14.8 +/-  1.6 deg (min  10.2)
    balance pt 60      peak  22.2  then holds  15.5 +/-  3.3 deg (min   8.4)
@@ -89,12 +89,12 @@
    ride7 45s (23)     real peak  23.0          -1.0          -1.0         -1.0
    ride7 144s (21)    real peak  20.8          -1.0          -1.0         -1.0
    WHEELIE HOLD (target 15, cutoff 25) with the gyro rate (+15 deg/s noise):
-   nominal            peak  18.6  then holds  14.9 +/-  1.7 deg (min  11.3)
+   nominal            peak  18.5  then holds  14.8 +/-  1.6 deg (min  11.4)
    strong motor       peak  26.1  then holds  15.1 +/-  1.2 deg (min  12.5)
    weak motor         peak  13.7  then holds  12.2 +/-  0.8 deg (min   9.7)
-   slow controller    peak  20.8  then holds  13.8 +/-  4.7 deg (min   4.9)
+   slow controller    peak  21.0  then holds  13.5 +/-  5.1 deg (min   3.2)
    heavier front      peak  16.8  then holds  15.0 +/-  0.9 deg (min  13.0)
-   balance pt 60      peak  21.7  then holds  15.2 +/-  2.1 deg (min  11.0)
+   balance pt 60      peak  21.5  then holds  15.2 +/-  2.1 deg (min  10.9)
 8. STAND TEST power: only during a run (standCut clear) and only with the grip RELEASED
    armed, not spinning (cut), grip released: 0.85 V (must idle)
    SPIN, grip released: 1.82 V (expect 1.82)
@@ -102,10 +102,17 @@
    one 0.00 V glitch: test still on
    two spikes in a row: test still on
    rider twists to 2.5 V (40 ms): test off, out 0.85 V
-   after release + twist: 2.02 V (normal throttle)
+   after release + twist: 1.99 V (normal throttle)
    loop() never cuts (stalled): power lasted 800 ms, standCut now 1
    front lifts 6 deg: test off, out 0.85 V
    frame-sensor angle stops updating: test off, out 0.85 V
+19. Frame-sensor data crosstalk on the grip wire (bench 2026-12-04: rest 0.90 V, spikes to 1.64 V)
+   2 of 5 samples spiked on EVERY run for 3 s: 0 runs gave power
+   whole run spiked (all 5 samples), isolated, 50 times: 0 runs gave power
+   two fully-spiked runs in a row: 1.69 V (passes: the filter's limit, 20 ms of real signal)
+   rest crept to 0.98 V: out 0.85 V (deadband now to 1.00 V)
+   real full twist: 20 ms to full power (one extra 10 ms run for the two-run rule)
+   release: 0.85 V after one run (drops at once)
 7. Random torture: 200k steps, output must never exceed the rider's own request
    violations while relay on: 0
    steps on the STOCK path (DAC dead, governor bypassed): 0 of 200000

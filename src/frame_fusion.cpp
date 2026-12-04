@@ -37,6 +37,16 @@ struct FfHist { uint32_t t; float th, thA; };
 static FfHist ffHist[FF_HIST_N];
 static int ffHead = 0, ffCount = 0;
 
+// parked detector + lift integral: independent of the calibration (the very first CALIBRATE needs them)
+static float ffGMag = 1e9f, ffGLast[3] = {0, 0, 0};
+static float ffARef[3] = {0, 0, 0}, ffBiasSum[3] = {0, 0, 0}, ffBias[3] = {0, 0, 0};
+static uint32_t ffStillT0 = 0, ffBiasN = 0, ffGyroAnyMs = 0;
+static bool ffStill = false, ffBiasOk = false;
+static volatile uint32_t ffLiftReq = 0;                 // bumped by ffLiftMark (loop task)
+static uint32_t ffLiftSeen = 0, ffLiftT0 = 0;
+static float ffLiftInt[3] = {0, 0, 0}, ffLiftBias[3] = {0, 0, 0};
+static bool ffLiftArmed = false, ffLiftBroken = true;
+
 void ffReset() { ffInit = false; ffRate = 0.0f; ffGyroMs = ffAccMs = ffHistMs = 0; ffHead = ffCount = 0; }
 
 void ffSetFrame(const float g0[3], const float nax[3]) {
@@ -50,21 +60,57 @@ void ffSetFrame(const float g0[3], const float nax[3]) {
 // The sensor turning by +a about the wheelie axis turns "up", as the sensor sees it, by -a about that
 // axis, so the pitch (angle of "up" from the level "up") changes by minus the gyro rate about the axis.
 void ffGyro(float gx, float gy, float gz, float dt, uint32_t nowMs) {
-    if (!ffFrame) return;
     const float w[3] = {gx, gy, gz};
+    ffGMag = sqrtf(dot3(w, w)) * R2D;
+    for (int i = 0; i < 3; i++) ffGLast[i] = w[i];
+    if (ffLiftReq != ffLiftSeen) {                       // tap 1: start integrating, with the bias measured while still
+        ffLiftSeen = ffLiftReq; ffLiftT0 = nowMs ? nowMs : 1;
+        ffLiftArmed = true; ffLiftBroken = !ffBiasOk;
+        for (int i = 0; i < 3; i++) { ffLiftInt[i] = 0.0f; ffLiftBias[i] = ffBias[i]; }
+    } else if (ffLiftArmed) {
+        if (dt > 0.0f && dt < 0.05f && nowMs - ffGyroAnyMs <= 60) { for (int i = 0; i < 3; i++) ffLiftInt[i] += (w[i] - ffLiftBias[i]) * dt; }
+        else ffLiftBroken = true;                        // samples lost: the integral is short by an unknown amount
+        if (nowMs - ffLiftT0 > FF_LIFT_MAX_MS) ffLiftBroken = true;
+    }
+    ffGyroAnyMs = nowMs ? nowMs : 1;
+    if (!ffFrame) return;
     ffRate = -dot3(w, ffN) * R2D;
     ffGyroMs = nowMs ? nowMs : 1;
     if (!ffInit) return;
     if (dt > 0.0f && dt < 0.05f) ffTh += ffRate * dt;
 }
 
+static void ffStillTrack(const float a[3], uint32_t nowMs) {
+    const float g = 9.80665f;
+    float amag = sqrtf(dot3(a, a)) / g;
+    float d[3] = { (a[0] - ffARef[0]) / g, (a[1] - ffARef[1]) / g, (a[2] - ffARef[2]) / g };
+    bool gyroFresh = ffGyroAnyMs && nowMs - ffGyroAnyMs <= 30;
+    bool calm = gyroFresh && ffGMag < FF_STILL_GYRO_DPS && fabsf(amag - 1.0f) < FF_STILL_ACC_G;
+    if (!calm || !ffStillT0 || sqrtf(dot3(d, d)) > FF_STILL_VEC_G) {     // (re)start the still run here
+        ffStill = false; ffStillT0 = calm ? (nowMs ? nowMs : 1) : 0;
+        for (int i = 0; i < 3; i++) { ffARef[i] = a[i]; ffBiasSum[i] = 0.0f; }
+        ffBiasN = 0;
+        return;
+    }
+    for (int i = 0; i < 3; i++) ffBiasSum[i] += ffGLast[i];
+    ffBiasN++;
+    if (nowMs - ffStillT0 >= FF_STILL_MS) {
+        ffStill = true;
+        if (ffBiasN >= 100) { for (int i = 0; i < 3; i++) ffBias[i] = ffBiasSum[i] / ffBiasN; ffBiasOk = true; }
+        if (ffBiasN >= 2000) { for (int i = 0; i < 3; i++) ffBiasSum[i] = 0.0f; ffBiasN = 0; }   // keep it fresh, bounded
+    }
+}
+
 void ffAccel(float ax, float ay, float az, float wheelAccG, bool wheelStopped, uint32_t nowMs) {
-    if (!ffFrame) return;
     const float a[3] = {ax, ay, az};
+    ffStillTrack(a, nowMs);
+    if (!ffFrame) return;
     float thA = ffVecPitch(a, ffG0, ffN);
     if (!isfinite(thA)) return;
-    float wa = (isfinite(wheelAccG) && !wheelStopped) ? wheelAccG : 0.0f;   // wheel stopped: the bike isn't accelerating,
-                                                                            //  whatever the late rpm slope still says
+    const bool speed = isfinite(wheelAccG);              // no speed source: only the sensor itself can say "parked"
+    if (!speed) wheelStopped = ffStill;
+    float wa = (speed && !wheelStopped) ? wheelAccG : 0.0f; // wheel stopped: the bike isn't accelerating,
+                                                            //  whatever the late rpm slope still says
     float tilt = atanf(wa) * R2D;                     // how far the wheel's acceleration leans the accel vector
     if (!ffInit) {                                    // start from the accelerometer (the bike is normally parked)
         ffTh = thA - tilt; ffInit = true; ffAccMs = ffHistMs = nowMs; ffHead = ffCount = 0;
@@ -97,7 +143,8 @@ void ffAccel(float ax, float ay, float az, float wheelAccG, bool wheelStopped, u
     float dev = fabsf(amag - sqrtf(1.0f + wa * wa));
     float w = dev <= FF_GATE_LO_G ? 1.0f : (dev >= FF_GATE_HI_G ? 0.0f : (FF_GATE_HI_G - dev) / (FF_GATE_HI_G - FF_GATE_LO_G));
     bool still = wheelStopped && fabsf(ffRate) < 5.0f;
-    float tau = still ? FF_TAU_STOP_S : FF_TAU_S, lim = (still ? FF_MAX_PULL_STOP_DPS : FF_MAX_PULL_DPS) * dt;
+    float tau = still ? FF_TAU_STOP_S : (speed ? FF_TAU_S : FF_TAU_NOSPEED_S);
+    float lim = (still ? FF_MAX_PULL_STOP_DPS : (speed ? FF_MAX_PULL_DPS : FF_MAX_PULL_NOSPEED_DPS)) * dt;
     float pull = err * w * dt / (tau + dt);
     ffTh += pull > lim ? lim : (pull < -lim ? -lim : pull);
 }
@@ -107,4 +154,21 @@ float ffPitch(uint32_t nowMs) {
     return ffTh;
 }
 float ffRateDps() { return ffRate; }
+bool ffImuStill() { return ffStill; }
+
+void ffLiftMark() { ffLiftReq = ffLiftReq + 1; }
+
+int ffLiftCheck(const float nax[3], float liftDeg, float& gyroDeg) {
+    gyroDeg = NAN;
+    // read by the loop task while the imu task integrates: at tap 2 the bike is held still, so a torn read
+    // across the three floats differs by at most one 5 ms sample of near-zero rotation
+    if (!ffLiftArmed || ffLiftSeen != ffLiftReq || ffLiftBroken) return -1;
+    float mn = sqrtf(dot3(nax, nax));
+    if (mn < 1e-6f || !(fabsf(liftDeg) > 1.0f)) return -1;
+    float n[3] = { nax[0] / mn, nax[1] / mn, nax[2] / mn };
+    float in[3] = { ffLiftInt[0], ffLiftInt[1], ffLiftInt[2] };
+    gyroDeg = -dot3(in, n) * R2D;                     // same sign rule as ffRate: nose up +
+    ffLiftArmed = false;
+    return (gyroDeg * liftDeg > 0.0f && fabsf(gyroDeg - liftDeg) <= 0.25f * fabsf(liftDeg)) ? 1 : 0;
+}
 bool ffRateFresh(uint32_t nowMs) { uint32_t g = ffGyroMs; return ffFrame && g && (int32_t)(nowMs - g) <= 30; }

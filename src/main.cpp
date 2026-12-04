@@ -79,7 +79,9 @@ static uint8_t dacAddr = 0x60;  // MCP4725: 0x60-0x67 depending on the chip vari
 // Hall throttle range as measured at the throttle wire (before the divider)
 #define HALL_REST_V       0.85f    // released
 #define HALL_FULL_V       4.20f    // wide open
-#define HALL_DEADBAND_V   0.10f    // ignore noise just above rest
+#define HALL_DEADBAND_V   0.15f    // ignore noise just above rest (grip rests at 0.90-0.93 V with the frame sensor fitted)
+#define GRIP_ADC_N        5        // grip ADC samples per throttle run (median), see readThrottleAndDriveDAC
+#define GRIP_ADC_GAP_US   150      // spacing between them
 
 // ---- on-board hardware ----
 #define SCREEN_W 480
@@ -129,6 +131,9 @@ volatile bool extSeen = false;               // a frame sensor has talked since 
 bool extCalibrated = false;
 static bool bootCalXcal = false; static size_t bootCalG0n = 0, bootCalNaxN = 0;   // what NVS held at boot (log)
 static volatile uint32_t extLastMs = 0;
+// Age of the last good frame packet. Another task (or a later millis() in the same read loop) can stamp
+// extLastMs AFTER the caller took `now`: plain now - extLastMs then wraps to ~4.3e9 ms and reads as LOST.
+static inline uint32_t extAgeMs(uint32_t now) { int32_t d = (int32_t)(now - extLastMs); return d < 0 ? 0u : (uint32_t)d; }
 static volatile bool extTrustedPkt = false;
 static volatile uint32_t extPkts = 0, extBadSum = 0, extJumps = 0, extSeqBreaks = 0, extBytes = 0;
 static volatile float extRawP = 0, extRawR = 0;   // sensor's own pitch/roll, for the link readout
@@ -241,6 +246,8 @@ uint8_t       editPackSeries    = 13;
 float         editPackAh        = 30.0f;
 unsigned long tripResetArmUntil = 0;
 float lastThrottleV = 0, lastDacV = 0;     // ride log + wheelie page readout
+static float dacIdleVolts(); extern volatile bool relayOn;   // for the [thr] print
+volatile float dbgGripMaxV = 0, dbgDacMaxV = 0, dbgGripRawMaxV = 0;   // USB serial diagnostic only: highest grip / DAC volts since the last [thr] line
 volatile float gripSteadyV = 0;            // grip, smallest of the last 3 valid readings: "throttle released" for controller writes
 float lastReqV = 0;                        // DAC volts the rider asked for, before the governor
 
@@ -640,10 +647,14 @@ static void rvcFeed(uint8_t b) {
 #define SH2_IMU_US   5000                     // gyro + accelerometer: 200/s (dash gyro angle)
 static volatile bool sh2ResetSeen = false;
 static bool sh2Configured = false, sh2HaveSeq = false, sh2HaveGyroSeq = false, sh2Checked = false;
+static volatile bool sh2AxisBad = false;          // SH-2 check failed on this link: no lift may prove the gyro rate
 static uint8_t sh2LastSeq = 0, sh2LastGyroSeq = 0;
 static uint32_t sh2GyroUs = SH2_IMU_US, sh2BadSeen = 0;
 static float sh2GyroMag = 0.0f;
 static uint32_t ffVer = 0; static bool ffCal = false;
+// The controller supplies wheel speed (FarDriver link up, wheel settings known). Without it the gyro angle
+// runs on the sensor alone: slower accelerometer pull, "parked" judged from the sensor (frame_fusion).
+static volatile bool speedSrcOk = false;
 static void ffFollowCal() {                                     // keep the gyro angle on the current calibration
     if (ffVer == extCalVer && ffCal == extCalibrated) return;
     ffVer = extCalVer; ffCal = extCalibrated;
@@ -667,7 +678,8 @@ static void sh2OnReport(const Sh2Report& r) {
         sh2GyroMag = sqrtf(r.v[0] * r.v[0] + r.v[1] * r.v[1] + r.v[2] * r.v[2]) * 57.29578f;
     } else if (r.id == SH2_R_ACCEL) {
         ffFollowCal();
-        ffAccel(r.v[0], r.v[1], r.v[2], accelTiltAccG(), fd.commsActive && fd.motorRPM <= 30, now);
+        bool spd = speedSrcOk;
+        ffAccel(r.v[0], r.v[1], r.v[2], spd ? accelTiltAccG() : NAN, spd && fd.motorRPM <= 30, now);
         // once, while parked: the accelerometer and the orientation must agree on "down", or the two
         // halves of the SH-2 data don't share axes and the gyro angle can't be trusted
         float am = sqrtf(r.v[0] * r.v[0] + r.v[1] * r.v[1] + r.v[2] * r.v[2]);
@@ -678,7 +690,7 @@ static void sh2OnReport(const Sh2Report& r) {
             float off = acosf(constrain(dotProd(a, g), -1.0f, 1.0f)) * 180.0f / PI;
             eventLog("FRAME SENSOR: SH-2 check: accelerometer vs orientation 'down' differ by %.1f deg -> %s", off,
                      off < 3.0f ? "OK" : "MISMATCH (gyro angle and rate will be wrong; governor angle unaffected)");
-            if (off >= 3.0f) gyroRateSet(false, "SH-2 axis check failed");
+            if (off >= 3.0f) { sh2AxisBad = true; gyroRateSet(false, "SH-2 axis check failed"); }
         }
     }
 }
@@ -712,8 +724,28 @@ static void frameStartTry(uint8_t m) {
         uint8_t f[SH2_FRAME_MAX]; size_t n = sh2MakeReset(f, sizeof(f)); sh2Send(f, n);   // fresh start; it answers "reset complete"
     }
 }
+// USB serial test switch ('q' quiet / 'r' resume, typed into the monitor): stops all SH-2 reports so the
+// sensor's 3 Mbaud TX line goes silent, to see whether its traffic couples into other wires. While quiet the
+// angle goes stale, so the governor holds idle (BYPASS still passes the stock throttle).
+volatile bool frameQuietReq = false;
 static void frameRxPoll() {
     uint32_t now = millis();
+    static bool quietOn = false;
+    if (frameQuietReq != quietOn) {
+        quietOn = frameQuietReq;
+        if (quietOn) {
+            uint8_t f[SH2_FRAME_MAX]; size_t n;
+            n = sh2MakeSetFeature(f, sizeof(f), SH2_R_GAME_RV, 0); sh2Send(f, n);
+            n = sh2MakeSetFeature(f, sizeof(f), SH2_R_GYRO, 0);    sh2Send(f, n);
+            n = sh2MakeSetFeature(f, sizeof(f), SH2_R_ACCEL, 0);   sh2Send(f, n);
+            eventLog("FRAME SENSOR: QUIET TEST: all reports stopped (sensor TX line silent)");
+        } else {
+            eventLog("FRAME SENSOR: QUIET TEST over: restarting the link");
+            frameMode = FMODE_NONE; sh2Checked = false; sh2AxisBad = false;
+            frameStartTry(FMODE_SH2);
+        }
+    }
+    if (quietOn) { while (Serial2.available()) { Serial2.read(); extBytes++; } return; }
     if (frameTry == FMODE_NONE) frameStartTry(FMODE_SH2);
     int budget = 2048;                                           // never stay here forever on a babbling line
     while (budget-- > 0 && Serial2.available()) {
@@ -735,9 +767,9 @@ static void frameRxPoll() {
     if (frameMode == FMODE_NONE) {
         if (now - frameTryMs > (frameTry == FMODE_SH2 ? FRAME_TRY_SH2_MS : FRAME_TRY_RVC_MS))
             frameStartTry(frameTry == FMODE_SH2 ? FMODE_RVC : FMODE_SH2);
-    } else if (now - extLastMs > FRAME_LOST_MS) {
-        eventLog("FRAME SENSOR: no valid %s data for %u ms -> searching again (SH-2, then RVC)", fmodeName(frameMode), (unsigned)(now - extLastMs));
-        frameMode = FMODE_NONE; sh2Checked = false;
+    } else if (extAgeMs(now) > FRAME_LOST_MS) {
+        eventLog("FRAME SENSOR: no valid %s data for %u ms -> searching again (SH-2, then RVC)", fmodeName(frameMode), (unsigned)extAgeMs(now));
+        frameMode = FMODE_NONE; sh2Checked = false; sh2AxisBad = false;
         frameStartTry(FMODE_SH2);
     }
 }
@@ -761,7 +793,7 @@ static void publishAngle() {
             }
         }
         if (isfinite(a)) pitchAngle = a;
-        if (extCalibrated && isfinite(a) && extTrustedPkt && now - extLastMs < FRAME_STALE_MS) imuBeatMs = now;
+        if (extCalibrated && isfinite(a) && extTrustedPkt && extAgeMs(now) < FRAME_STALE_MS) imuBeatMs = now;
     }
 }
 float relPitchNow() { return pitchAngle; }
@@ -778,6 +810,10 @@ float pitchGyroNow() { return frameMode == FMODE_SH2 ? ffPitch(millis()) : NAN; 
 static volatile bool gyroRateOk = false;
 static volatile bool gyroRateSave = false;        // loop(): store gyroRateOk in settings memory
 static void gyroRateSet(bool ok, const char* why) {
+    if (ok && sh2AxisBad) {                           // the gyro and orientation disagree on axes: a lift can't override that
+        eventLog("GOVERNOR: gyro pitch rate NOT proven (%s) because the SH-2 axis check failed on this link", why);
+        ok = false;
+    }
     if (ok == gyroRateOk) return;
     gyroRateOk = ok; gyroRateSave = true;
     eventLog(ok ? "GOVERNOR: gyro pitch rate PROVEN (%s) -> the governor now uses the gyro's rate"
@@ -786,7 +822,7 @@ static void gyroRateSet(bool ok, const char* why) {
 static void gyroRateVerify(uint32_t now) {                  // imuTask, every 3 ms
     static uint32_t t0 = 0, lastMs = 0; static float a0 = 0, gInt = 0;
     bool still = fd.commsActive && fd.motorRPM == 0;
-    if (!(frameMode == FMODE_SH2 && extCalibrated && ffRateFresh(now) && isfinite(pitchAngle) && still && now - extLastMs < FRAME_STALE_MS)) {
+    if (!(frameMode == FMODE_SH2 && extCalibrated && ffRateFresh(now) && isfinite(pitchAngle) && still && extAgeMs(now) < FRAME_STALE_MS)) {
         t0 = 0; return;
     }
     float dt = (lastMs && now - lastMs < 50) ? (now - lastMs) / 1000.0f : 0.0f; lastMs = now;
@@ -817,6 +853,14 @@ static void frameLinkTick() {                             // called from loop():
             if (now - lastLog > 5000) { lastLog = now;
                 eventLog("GOVERNOR: pitch rate now from %s (%u source changes so far)", src ? "the GYRO" : "the angle (gyro rate not available)", (unsigned)flips); } }
     }
+    {   // the sensor-only "parked" detector (used without a speed source) must never call a turning wheel parked
+        static uint32_t wrong = 0, lastLog = 0; static bool was = false;
+        bool bad = frameMode == FMODE_SH2 && fd.commsActive && fd.motorRPM > 150 && ffImuStill();
+        if (bad && !was) { wrong++;
+            if (now - lastLog > 30000) { lastLog = now;
+                eventLog("FRAME SENSOR: sensor says PARKED but the wheel turns at %u rpm (%u times so far)", (unsigned)fd.motorRPM, (unsigned)wrong); } }
+        was = bad;
+    }
     if (gyroRateSave) {
         gyroRateSave = false;
         prefs.begin("gov", false); prefs.putBool("xgyro", gyroRateOk); prefs.end();
@@ -840,6 +884,11 @@ static void frameLinkTick() {                             // called from loop():
                   fmodeName(frameMode), frameMode == FMODE_NONE ? (frameTry == FMODE_SH2 ? " (trying SH-2)" : " (trying RVC)") : "",
                   (unsigned)fBytesPS, (unsigned)fPktsPS, (unsigned)fBadPS, (float)extRawP, (float)extRawR,
                   pitchAngle, pitchGyroNow(), extSeen ? (extTrustedPkt ? "trusted" : "NOT trusted") : "no frame sensor yet");
+    {   // throttle path, highest values in the last second (a twitch shows here even if it lasted 10 ms)
+        float gm = dbgGripMaxV, dm = dbgDacMaxV, rm = dbgGripRawMaxV; dbgGripMaxV = 0; dbgDacMaxV = 0; dbgGripRawMaxV = 0;
+        Serial.printf("[thr] grip max %.2f V (raw sample max %.2f), DAC max %.2f V (idle %.2f), relay %s, motor %u rpm\n",
+                      gm, rm, dm, dacIdleVolts(), relayOn ? "ON (DAC)" : "OFF (stock)", (unsigned)fd.motorRPM);
+    }
 }
 // Text + colour for the setup screen strip: state of the angle source and of the pin-41 link
 int frameLinkText(char* buf, int n) {                    // returns 0 ok (green), 1 warn (yellow), 2 bad (red)
@@ -847,7 +896,7 @@ int frameLinkText(char* buf, int n) {                    // returns 0 ok (green)
         if (fBytesPS == 0) { snprintf(buf, n, "ANGLE: NO FRAME SENSOR  |  PIN 41: NO DATA"); return 2; }
         snprintf(buf, n, "PIN 41: %u BYTES/S BUT UNREADABLE (CHECK PS0/PS1)", (unsigned)fBytesPS); return 2;
     }
-    if (millis() - extLastMs > 1000) { snprintf(buf, n, "FRAME SENSOR: NO SIGNAL  |  %u BYTES/S", (unsigned)fBytesPS); return 2; }
+    if (extAgeMs(millis()) > 1000) { snprintf(buf, n, "FRAME SENSOR: NO SIGNAL  |  %u BYTES/S", (unsigned)fBytesPS); return 2; }
     char bad[16] = "";
     if (fBadPS) snprintf(bad, sizeof(bad), " BAD %u", (unsigned)fBadPS);
     const char* md = frameMode == FMODE_SH2 ? "SH2" : "RVC";
@@ -858,16 +907,17 @@ int frameLinkText(char* buf, int n) {                    // returns 0 ok (green)
 // For the setup screen: 0 no frame sensor, 2 frame not calibrated, 3 frame ready, 4 frame no signal
 int angleSourceState() {
     if (!extSeen) return 0;
-    if (millis() - extLastMs > 1000) return 4;
+    if (extAgeMs(millis()) > 1000) return 4;
     return extCalibrated ? 3 : 2;
 }
 // Frame-sensor versions of CALIBRATE and ZERO (no IMU pause needed: packets keep flowing)
 static const char* calibrateStepExt() {
-    if (millis() - extLastMs > FRAME_STALE_MS) return "FRAME SENSOR NOT SENDING";
+    if (extAgeMs(millis()) > FRAME_STALE_MS) return "FRAME SENSOR NOT SENDING";
     float cur[3], v[3]; extSnapshot(cur, v); normalize(cur); normalize(v);
     if (acosf(constrain(dotProd(cur, v), -1.0f, 1.0f)) * 180.0f / PI > 1.5f) return "HOLD STILL, TAP AGAIN";
     if (calStep == 1) {
         for (int i = 0; i < 3; i++) calG0[i] = v[i];
+        ffLiftMark();                                    // the gyro starts counting the lift from here
         calStep = 2;
         return "LEVEL SET. LIFT FRONT, TAP";
     }
@@ -879,6 +929,17 @@ static const char* calibrateStepExt() {
             if (fabsf(ln) > 4.0f) { static char m[40]; snprintf(m, sizeof(m), "LEANING %.0f DEG: STRAIGHTEN, TAP", fabsf(ln)); return m; }
         }
         float ax[3]; crossProd(calG0, v, ax); normalize(ax);
+        // The lift between the two still taps proves (or disproves) the gyro's pitch rate, no wheel speed needed
+        if (frameMode == FMODE_SH2) {
+            float gDeg; int r = ffLiftCheck(ax, tilt, gDeg);
+            if (r < 0) eventLog("FRAME SENSOR: CALIBRATE lift %.1f deg: gyro not checked (gyro samples lost, taps over %u s apart, or no still moment before tap 1)",
+                                tilt, (unsigned)(FF_LIFT_MAX_MS / 1000));
+            else {
+                char why[80]; snprintf(why, sizeof(why), "CALIBRATE lift %+.1f deg, gyro %+.1f deg", tilt, gDeg);
+                eventLog("FRAME SENSOR: %s -> %s", why, r ? "MATCH" : "MISMATCH");
+                gyroRateSet(r == 1, why);
+            }
+        }
         for (int i = 0; i < 3; i++) { extNAx[i] = ax[i]; extG0[i] = calG0[i]; extG0cal[i] = calG0[i]; }
         extCalMode = frameMode; extCalVer++;
         extCalibrated = true; calStep = 0;
@@ -947,7 +1008,7 @@ static const char* zeroExt() {
     const char* msg = "ZEROED";
     float cur[3], v[3]; extSnapshot(cur, v); normalize(cur); normalize(v);
     float tiltFromCal = acosf(constrain(dotProd(v, extG0cal), -1.0f, 1.0f)) * 180.0f / PI;
-    if (millis() - extLastMs > FRAME_STALE_MS) msg = "FRAME SENSOR NOT SENDING";
+    if (extAgeMs(millis()) > FRAME_STALE_MS) msg = "FRAME SENSOR NOT SENDING";
     else if (!extCalibrated) msg = "CALIBRATE FRAME SENSOR FIRST";
     else if (acosf(constrain(dotProd(cur, v), -1.0f, 1.0f)) * 180.0f / PI > 1.0f) msg = "HOLD STILL - NOT ZEROED";
     else if (tiltFromCal > 10.0f) { static char m[40]; snprintf(m, sizeof(m), "NOT LEVEL (%.0f DEG) - NOT ZEROED", tiltFromCal); msg = m; }
@@ -1450,8 +1511,30 @@ static void popSample(float pitch, float rate, float req, float out) {
     popW = popW + 1;
 }
 void readThrottleAndDriveDAC(float relativePitch) {
-    // Factory-calibrated reading (raw/4095*3.3 is off by up to ~0.2 V on the S3)
-    float readVoltage = analogReadMilliVolts(THROTTLE_IN_PIN) / 1000.0f;
+    // Factory-calibrated reading (raw/4095*3.3 is off by up to ~0.2 V on the S3), noise-proofed.
+    // The frame sensor's 3 Mbaud SH-2 data couples into the grip wire in the bundle: on the bench (BYPASS,
+    // 2026-12-04) the grip read up to +0.7 V spikes, 11 per 30 s with the sensor sending, 2 tiny ones with
+    // it silenced, and with the relay on every spike reached the controller as a motor twitch.
+    // 1) GRIP_ADC_N samples spread over ~0.6 ms (longer than one sensor packet burst), median: a spike that
+    //    lands on a few samples is ignored.
+    // 2) the reading may only RISE to a value also seen on the previous run (min of the two, 10 ms): one
+    //    bad run can't open the throttle; a drop / release still acts at once.
+    float readVoltage;
+    {
+        int mv[GRIP_ADC_N];
+        for (int i = 0; i < GRIP_ADC_N; i++) {
+            if (i) delayMicroseconds(GRIP_ADC_GAP_US);
+            int v = analogReadMilliVolts(THROTTLE_IN_PIN), k = i;
+            while (k > 0 && mv[k - 1] > v) { mv[k] = mv[k - 1]; k--; }   // insertion sort
+            mv[k] = v;
+        }
+        float med = mv[GRIP_ADC_N / 2] / 1000.0f;
+        static float prevMed = 0.0f;
+        readVoltage = fminf(med, prevMed);
+        prevMed = med;
+        float rawV = mv[GRIP_ADC_N - 1] / 1000.0f * ((THROTTLE_DIV_TOP_OHMS + THROTTLE_DIV_BOT_OHMS) / THROTTLE_DIV_BOT_OHMS);
+        if (rawV > dbgGripRawMaxV) dbgGripRawMaxV = rawV;        // diagnostic only: what the spikes would have been
+    }
 
     // Undo the divider: 10k/22k -> x1.4545
     float throttleVoltage = readVoltage * ((THROTTLE_DIV_TOP_OHMS + THROTTLE_DIV_BOT_OHMS) / THROTTLE_DIV_BOT_OHMS);
@@ -1669,6 +1752,8 @@ void readThrottleAndDriveDAC(float relativePitch) {
 
     finalOutputVoltage = fminf(finalOutputVoltage, DAC_MAX_OUT_V);
     lastThrottleV = throttleVoltage; lastDacV = finalOutputVoltage;   // ride log + wheelie page
+    if (throttleVoltage > dbgGripMaxV) dbgGripMaxV = throttleVoltage;  // diagnostic only (read + reset by the [thr] print)
+    if (finalOutputVoltage > dbgDacMaxV) dbgDacMaxV = finalOutputVoltage;
     {   // controller writes stop if the throttle opens. One noisy ADC sample above 1 V used to abort them
         // (events: "ABORTED (THROTTLE OPENED)" with the grip at rest); a real twist still shows within ~30 ms.
         static float h[3] = { 0, 0, 0 }; static uint8_t hi = 0;
@@ -3272,6 +3357,7 @@ void setup() {
 }
 
 void loop() {
+    while (Serial.available()) { int c = Serial.read(); if (c == 'q') frameQuietReq = true; else if (c == 'r') frameQuietReq = false; }
     {   // 2-second heartbeat for bring-up: page, LVGL flushes, last drawn area, pitch, touch
         static uint32_t hb = 0;
         if (millis() - hb > 2000) {
@@ -3312,8 +3398,8 @@ void loop() {
         uint32_t now = millis();
         if (extSeen && now - lastChk > 100) {
             lastChk = now;
-            bool fresh = now - extLastMs < FRAME_STALE_MS;
-            if (fresh != wasFresh) { eventLog(fresh ? "FRAME SENSOR: sending again" : "FRAME SENSOR: LOST (no valid packets %u ms)", (unsigned)(now - extLastMs)); wasFresh = fresh; }
+            bool fresh = extAgeMs(now) < FRAME_STALE_MS;
+            if (fresh != wasFresh) { eventLog(fresh ? "FRAME SENSOR: sending again" : "FRAME SENSOR: LOST (no valid packets %u ms)", (unsigned)extAgeMs(now)); wasFresh = fresh; }
             uint32_t bad = extBadSum + extJumps;
             if (bad != statBad && now - lastStatLog > 10000) {
                 lastStatLog = now; statBad = bad;
@@ -3335,7 +3421,8 @@ void loop() {
         Preferences pp; pp.begin("regen", false); pp.putUChar("mode", md); pp.end(); } }
     if (standAutoRunning() && currentWindow != WIN_WHEELIE) standAutoStop("left the screen");
     if (standTestPct && !standAutoRunning()) { standCut = true; standTestPct = 0; guardLatch = true; }   // never armed without a run
-    accelTiltTick(millis(), fd.motorRPM, fd.commsActive ? fdMemMs[0xE2] : 0, fdMphPerRpm());   // before the sequencer reads it
+    accelTiltTick(millis(), fd.motorRPM, fd.commsActive ? fdMemMs[0xE2] : 0, fdMphPerRpm());
+    speedSrcOk = fd.commsActive && fdMphPerRpm() > 0.0f;   // before the sequencer reads it
     standAutoTick();
     popTick(relPitchNow());
     if (standTestOffMsg) { standTestOffMsg = false; toast("STAND TEST OFF"); }

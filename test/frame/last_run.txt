@@ -50,4 +50,30 @@
   ok   gyro silent 150 ms: angle reported as missing (NAN)
   ok   after reset: NAN until samples arrive
 
-38 checks, 0 failed
+== CALIBRATE lift proves the gyro rate (no wheel speed) ==
+  ok   flat mount: 15 deg lift matches (gyro deg) (15.02)
+  ok   odd mount: 15 deg lift matches (gyro deg) (14.99)
+  ok   gyro bias 0.3 deg/s, 40 s between taps: bias taken out, still matches (gyro deg) (12.10)
+  ok   gyro wired backwards: MISMATCH (never proven) (-14.98)
+  ok   gyro gap of 100 ms during the lift: not checked (-1)
+  ok   taps more than 60 s apart: not checked (-1)
+  ok   a second check without a new tap 1: not checked (-1)
+
+== no speed source (controller sends nothing) ==
+  ok   parked: the sensor alone says PARKED
+  ok   parked level: angle stays at 0 (0.13)
+  ok   front lifted 20 deg on the stand: reads 20 (20.08)
+  vibration 0.05 g: hard launch + coast max error 1.37 deg (sensor's own fusion 7.2), after 20 s cruise -0.27
+  ok   vib 0.05 g: hard launch + coast within 3.5 deg (old sensor ~7) (1.37)
+  ok   vib 0.05 g: never called parked while riding
+  ok   vib 0.05 g: parked 3 s after the ride: back within 0.3 deg (was 0.27) (0.02)
+  vibration 0.15 g: hard launch + coast max error 0.83 deg (sensor's own fusion 7.2), after 20 s cruise -0.25
+  ok   vib 0.15 g: hard launch + coast within 3.5 deg (old sensor ~7) (0.83)
+  ok   vib 0.15 g: never called parked while riding
+  ok   vib 0.15 g: parked 3 s after the ride: back within 0.3 deg (was 0.25) (0.02)
+  ok   wheelie to 25 deg while accelerating: within 1.5 deg at the top (1.06)
+  ok   gyro bias 0.1 deg/s, 30 s cruising: within 1.5 deg (1.16)
+  ok   gyro bias 0.3 deg/s, 30 s cruising: within 4.0 deg (3.49)
+  info: NO vibration, steady 0.08 g for 8 s: called parked YES, error 4.61 deg (real riding vibration prevents this; the dash logs any case)
+
+57 checks, 0 failed

@@ -26,6 +26,24 @@
 #define FF_MAX_PULL_DPS 1.0f    // fastest the accelerometer may move the angle while moving, deg/s: a spinning
 #endif                          //  rear wheel (wheel accel >> real accel) can only drag it ~1 deg per second
 #define FF_MAX_PULL_STOP_DPS 20.0f
+// No speed source (a controller that tells the dash nothing, wheelAccG = NAN): the wheel's acceleration
+// can't be taken out, so the accelerometer is trusted less while moving: a slower, weaker pull. A launch
+// then leaks in far less than in the sensor's own fusion (sim: ~1.5-3 deg instead of ~7 deg).
+#ifndef FF_TAU_NOSPEED_S
+#define FF_TAU_NOSPEED_S       5.0f
+#endif
+#ifndef FF_MAX_PULL_NOSPEED_DPS
+#define FF_MAX_PULL_NOSPEED_DPS 0.4f
+#endif
+// "Parked" from the sensor itself (used for the fast settle when there is no speed source): for
+// FF_STILL_MS the gyro stayed under FF_STILL_GYRO_DPS, the accel magnitude within FF_STILL_ACC_G of 1 g,
+// and the accel vector within FF_STILL_VEC_G of where it was when the stillness began. Riding vibration
+// breaks the last test even at a steady speed; a perfectly smooth steady acceleration would not (it looks
+// exactly like parked on a slope), which is why the dash logs every time this disagrees with the wheel.
+#define FF_STILL_MS        1000
+#define FF_STILL_GYRO_DPS  1.5f
+#define FF_STILL_ACC_G     0.03f
+#define FF_STILL_VEC_G     0.06f
 #define FF_GATE_LO_G   0.10f    // accel magnitude off from the expected by less than this: full pull
 #define FF_GATE_HI_G   0.30f    // ... by more than this: no pull (bump / landing / jump)
 
@@ -33,9 +51,21 @@ void  ffReset();                                          // forget everything: 
 void  ffSetFrame(const float g0[3], const float nax[3]);  // calibration: level "up" vector + wheelie axis, sensor frame (resets)
 void  ffGyro(float gx, float gy, float gz, float dt, uint32_t nowMs);          // rad/s; dt = s since the last gyro sample
 void  ffAccel(float ax, float ay, float az, float wheelAccG, bool wheelStopped, uint32_t nowMs);   // m/s^2
+                                                          //  wheelAccG NAN = no speed source (wheelStopped ignored)
 float ffPitch(uint32_t nowMs);                            // deg, nose up +; NAN if not running or the gyro went quiet
 float ffRateDps();                                        // pitch rate from the gyro, deg/s (nose up +)
 bool  ffRateFresh(uint32_t nowMs);                         // calibrated and a gyro sample within the last 30 ms
+bool  ffImuStill();                                        // parked, judged from the gyro + accelerometer alone (see FF_STILL_*)
+
+// CALIBRATE lift check, no wheel speed needed. Tap 1 (bike still, level) calls ffLiftMark(); from then on
+// the gyro vector (minus the bias measured while still) is integrated in the sensor's frame. Tap 2 (still,
+// lifted) calls ffLiftCheck with the new wheelie axis and the lift the orientation reports. For a turn
+// about one axis the integral is exactly angle x axis, so its part along the wheelie axis must match the
+// lift. Returns 1 match (sign right, within 25 %), 0 mismatch, -1 can't tell (no gyro, samples lost, the
+// two taps more than FF_LIFT_MAX_MS apart, or no stillness before tap 1 to measure the bias).
+#define FF_LIFT_MAX_MS 60000
+void  ffLiftMark();
+int   ffLiftCheck(const float nax[3], float liftDeg, float& gyroDeg);
 
 // Game rotation vector quaternion (i, j, k, real) -> the same pitch/roll pair a UART-RVC packet carries,
 // so the governor's angle path is unchanged whichever mode the sensor is in:

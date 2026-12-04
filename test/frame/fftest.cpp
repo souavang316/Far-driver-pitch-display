@@ -35,13 +35,17 @@ struct Sim {
     M3 mount;
     double biasDps = 0, gyroNoiseDps = 0.05, accNoiseG = 0.01, lagS = 0.40;
     double bumpG = 0;                        // random vertical jolts (bumps), g
+    bool noSpeed = false;                    // controller gives no speed: wheel accel NAN, wheelStopped unknown
+    double vibG = 0;                         // riding vibration while moving (per axis, g)
+    double gyroSign = 1;                     // -1: gyro axes wired backwards relative to the orientation
+    double dropEvery = 0;                    // lose a gyro sample every N steps (0 = never)
     std::mt19937 rng{7};
     std::vector<double> wheelHist;           // wheel accel history, for the lag
     // per step inputs
     double th = 0, thDot = 0, aFwd = 0;      // true pitch (deg), pitch rate (deg/s), forward accel (g)
     double wheelOverride = NAN;              // wheelspin: what the wheel says instead of aFwd (g)
     bool stopped = true;
-    uint32_t ms = 0;
+    uint32_t ms = 0; long stepN = 0; int gapSteps = 0;
     double rmsS = 0, maxErr = 0; int n = 0;
     M3 sensorToWorld() const { return mul(rotY(-th * D2R), mount); }
     void upVec(double th_, float out[3]) const {
@@ -59,19 +63,29 @@ struct Sim {
         ms += (uint32_t)lround(dt * 1000);
         M3 Rsb = tr(mount);                  // bike -> sensor
         double wb[3] = {0, -thDot * D2R, 0}, ws[3]; app(Rsb, wb, ws);
-        for (int i=0;i<3;i++) ws[i] += (biasDps + gyroNoiseDps * N(rng)) * D2R;
-        ffGyro((float)ws[0], (float)ws[1], (float)ws[2], (float)dt, ms);
+        for (int i=0;i<3;i++) ws[i] = gyroSign * ws[i] + (biasDps + gyroNoiseDps * N(rng)) * D2R;
+        stepN++;
+        bool drop = dropEvery > 0 && stepN % (long)dropEvery == 0;
+        if (!drop) ffGyro((float)ws[0], (float)ws[1], (float)ws[2], (float)(dt * (1 + gapSteps)), ms);
+        gapSteps = drop ? gapSteps + 1 : 0;
+        if (gapSteps > 8) gapSteps = 100;    // longer than the SH-2 handler accepts: it passes dt = 0
         double bump = bumpG > 0 ? bumpG * N(rng) : 0;
         double fw[3] = { aFwd * G, 0, G * (1 + bump) }, fs[3];
         app(tr(sensorToWorld()), fw, fs);
-        for (int i=0;i<3;i++) fs[i] += accNoiseG * G * N(rng);
+        double vib = stopped ? 0 : vibG;
+        for (int i=0;i<3;i++) fs[i] += (accNoiseG + vib) * G * N(rng);
         double wheel = std::isnan(wheelOverride) ? aFwd : wheelOverride;
         wheelHist.push_back(wheel);
         size_t lagN = (size_t)lround(lagS / dt);
         double wheelLate = wheelHist.size() > lagN ? wheelHist[wheelHist.size() - 1 - lagN] : 0;
-        ffAccel((float)fs[0], (float)fs[1], (float)fs[2], (float)wheelLate, stopped, ms);
+        ffAccel((float)fs[0], (float)fs[1], (float)fs[2], noSpeed ? NAN : (float)wheelLate, noSpeed ? false : stopped, ms);
         float p = ffPitch(ms);
         if (std::isfinite(p)) { double e = p - th; rmsS += e*e; n++; if (fabs(e) > maxErr) maxErr = fabs(e); }
+    }
+    void axis(float n[3]) const {            // the wheelie axis CALIBRATE derives (level up x lifted up)
+        float g0[3], lift[3]; upVec(0, g0); upVec(15, lift);
+        n[0] = g0[1]*lift[2]-g0[2]*lift[1]; n[1] = g0[2]*lift[0]-g0[0]*lift[2]; n[2] = g0[0]*lift[1]-g0[1]*lift[0];
+        float m = sqrtf(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]); for (int i=0;i<3;i++) n[i] /= m;
     }
     void resetStats() { rmsS = 0; maxErr = 0; n = 0; }
     double rms() const { return n ? sqrt(rmsS / n) : NAN; }
@@ -261,6 +275,90 @@ int main() {
     {   Sim s; s.mount = rotZ(0); s.calibrate(); settle(s, 3);
         s.ms += 150; check(std::isnan(ffPitch(s.ms)), "gyro silent 150 ms: angle reported as missing (NAN)"); }
     {   ffReset(); check(std::isnan(ffPitch(1000)), "after reset: NAN until samples arrive"); }
+
+    printf("\n== CALIBRATE lift proves the gyro rate (no wheel speed) ==\n");
+    // tap 1 still at level, wait, lift by hand (some roll wobble), hold, wait, tap 2. Returns ffLiftCheck's verdict.
+    auto liftRun = [](Sim& s, double waitS, double liftDeg, float& gDeg) {
+        settle(s, 2);                                    // still: the bias gets measured
+        ffLiftMark();
+        settle(s, waitS);
+        double rate = 15;                                // deg/s
+        for (double t = 0; t < liftDeg / rate; t += DT) { s.thDot = rate; s.th += rate * DT; s.step(DT); }
+        s.thDot = 0; settle(s, waitS);
+        float n[3]; s.axis(n);
+        return ffLiftCheck(n, (float)s.th, gDeg);
+    };
+    for (int m = 0; m < 2; m++) {
+        M3 mount = m ? mul(rotY(12 * D2R), mul(rotZ(90 * D2R), rotX(180 * D2R))) : rotZ(0);
+        Sim s; s.mount = mount; s.noSpeed = true; s.calibrate(); settle(s, 1);
+        float g; int r = liftRun(s, 1, 15, g);
+        char msg[96]; snprintf(msg, sizeof msg, "%s: 15 deg lift matches (gyro deg)", m ? "odd mount" : "flat mount");
+        check(r == 1 && fabs(g - 15) < 1.0, msg, g);
+    }
+    {   Sim s; s.mount = rotZ(0); s.noSpeed = true; s.biasDps = 0.3; s.calibrate(); settle(s, 1);
+        float g; int r = liftRun(s, 20, 12, g);
+        check(r == 1, "gyro bias 0.3 deg/s, 40 s between taps: bias taken out, still matches (gyro deg)", g); }
+    {   Sim s; s.mount = rotZ(0); s.noSpeed = true; s.gyroSign = -1; s.calibrate(); settle(s, 1);
+        float g; int r = liftRun(s, 1, 15, g);
+        check(r == 0, "gyro wired backwards: MISMATCH (never proven)", g); }
+    {   Sim s; s.mount = rotZ(0); s.noSpeed = true; s.calibrate(); settle(s, 1);
+        float g; settle(s, 2); ffLiftMark(); s.dropEvery = 0;
+        for (double t = 0; t < 1; t += DT) { s.thDot = 15; s.th += 15 * DT; s.step(DT); if (t > 0.5 && t < 0.56) s.ms += 100; }
+        s.thDot = 0; settle(s, 1); float n[3]; s.axis(n);
+        check(ffLiftCheck(n, (float)s.th, g) == -1, "gyro gap of 100 ms during the lift: not checked (-1)"); }
+    {   Sim s; s.mount = rotZ(0); s.noSpeed = true; s.calibrate(); settle(s, 1);
+        float g; int r = liftRun(s, 31, 15, g);
+        check(r == -1, "taps more than 60 s apart: not checked (-1)"); }
+    {   Sim s; s.mount = rotZ(0); s.noSpeed = true; s.calibrate(); settle(s, 1);
+        float g; liftRun(s, 1, 15, g); float n[3]; s.axis(n);
+        check(ffLiftCheck(n, 15, g) == -1, "a second check without a new tap 1: not checked (-1)"); }
+
+    printf("\n== no speed source (controller sends nothing) ==\n");
+    {   Sim s; s.mount = rotZ(0); s.noSpeed = true; s.calibrate(); settle(s, 3);
+        check(ffImuStill(), "parked: the sensor alone says PARKED");
+        s.resetStats(); settle(s, 5);
+        check(s.maxErr < 0.3, "parked level: angle stays at 0", s.maxErr);
+        for (double t = 0; t < 2; t += DT) { s.thDot = 10; s.th += 10 * DT; s.step(DT); }
+        s.thDot = 0; settle(s, 3);
+        check(fabs(ffPitch(s.ms) - 20) < 0.5, "front lifted 20 deg on the stand: reads 20", ffPitch(s.ms)); }
+    for (double vib : {0.05, 0.15}) {
+        Sim s; s.mount = rotZ(0); s.noSpeed = true; s.vibG = vib; s.calibrate(); settle(s, 3); s.resetStats();
+        OldSensor old; double oldPeak = 0; bool stillWhileMoving = false;
+        s.stopped = false;
+        for (double t = 0; t < 2.5; t += DT) { s.aFwd = 0.25; s.step(DT); old.step(0.25, DT); oldPeak = fmax(oldPeak, old.deg); stillWhileMoving |= ffImuStill(); }
+        for (double t = 0; t < 12; t += DT) { s.aFwd = -0.05; s.step(DT); old.step(-0.05, DT); stillWhileMoving |= ffImuStill(); }
+        double launchErr = s.maxErr;
+        s.aFwd = 0; for (double t = 0; t < 20; t += DT) { s.step(DT); stillWhileMoving |= ffImuStill(); }   // cruise, steady speed
+        printf("  vibration %.2f g: hard launch + coast max error %.2f deg (sensor's own fusion %.1f), after 20 s cruise %.2f\n", vib, launchErr, oldPeak, ffPitch(s.ms) - s.th);
+        char m1[96]; snprintf(m1, sizeof m1, "vib %.2f g: hard launch + coast within 3.5 deg (old sensor ~7)", vib);
+        check(launchErr < 3.5, m1, launchErr);
+        char m2[96]; snprintf(m2, sizeof m2, "vib %.2f g: never called parked while riding", vib);
+        check(!stillWhileMoving, m2);
+        s.stopped = true; s.resetStats();                 // stop; error left from the ride settles once parked
+        double before = fabs(ffPitch(s.ms) - s.th);
+        for (double t = 0; t < 3; t += DT) s.step(DT);
+        char m3[96]; snprintf(m3, sizeof m3, "vib %.2f g: parked 3 s after the ride: back within 0.3 deg (was %.2f)", vib, before);
+        check(fabs(ffPitch(s.ms) - s.th) < 0.3, m3, ffPitch(s.ms) - s.th);
+    }
+    {   Sim s; s.mount = rotZ(0); s.noSpeed = true; s.vibG = 0.05; s.calibrate(); settle(s, 3); s.resetStats();
+        s.stopped = false; s.aFwd = 0.25;
+        for (double t = 0; t < 1.0; t += DT) s.step(DT);
+        for (double t = 0; t < 1.0; t += DT) { s.thDot = 25; s.th += 25 * DT; s.step(DT); }
+        s.thDot = 0; for (double t = 0; t < 1.0; t += DT) s.step(DT);
+        double errAtTop = ffPitch(s.ms) - s.th;
+        check(fabs(errAtTop) < 1.5, "wheelie to 25 deg while accelerating: within 1.5 deg at the top", errAtTop); }
+    for (double bias : {0.1, 0.3}) {   // the slow pull corrects gyro drift less: error settles near bias x tau / gate
+        Sim s; s.mount = rotZ(0); s.noSpeed = true; s.vibG = 0.05; s.biasDps = bias; s.calibrate(); settle(s, 3); s.resetStats();
+        s.stopped = false; for (double t = 0; t < 30; t += DT) s.step(DT);
+        double lim = bias < 0.2 ? 1.5 : 4.0;
+        char m[96]; snprintf(m, sizeof m, "gyro bias %.1f deg/s, 30 s cruising: within %.1f deg", bias, lim);
+        check(s.maxErr < lim, m, s.maxErr); }
+    {   // the known weak spot: a perfectly smooth, steady, gentle acceleration looks exactly like parked on a slope
+        Sim s; s.mount = rotZ(0); s.noSpeed = true; s.vibG = 0; s.calibrate(); settle(s, 3); s.resetStats();
+        s.stopped = false; s.aFwd = 0.08; bool st = false;
+        for (double t = 0; t < 8; t += DT) { s.step(DT); st |= ffImuStill(); }
+        printf("  info: NO vibration, steady 0.08 g for 8 s: called parked %s, error %.2f deg (real riding vibration prevents this; the dash logs any case)\n",
+               st ? "YES" : "no", s.maxErr); }
 
     printf("\n%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

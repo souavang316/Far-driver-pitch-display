@@ -11,7 +11,11 @@ static uint32_t nowMs=1000; static uint32_t millis(){ return nowMs; }
 #define DAC_MAX_OUT_V (DAC_SUPPLY_V - 0.10f)
 #define HALL_REST_V 0.85f
 #define HALL_FULL_V 4.20f
-#define HALL_DEADBAND_V 0.10f
+#define HALL_DEADBAND_V 0.15f
+#define GRIP_ADC_N 5
+#define GRIP_ADC_GAP_US 150
+static void delayMicroseconds(int){}
+volatile float dbgGripMaxV=0, dbgDacMaxV=0, dbgGripRawMaxV=0;
 #define THROTTLE_FAULT_HI_V 4.85f
 #define THROTTLE_ADC_CEIL_V 3.00f
 #define IMU_STALE_MS 100
@@ -53,7 +57,9 @@ static bool govGyroRate(float& d){ if(!simGyroOn) return false; gyroSeed=gyroSee
 #define HIGH 1
 #define LOW 0
 static float simThrottleV=0.85f; static int relay=0;
-static int analogReadMilliVolts(int){ float v=simThrottleV*10.0f/20.0f; if(v>3.10f) v=3.10f; return (int)(v*1000.0f); }
+// sensor-data crosstalk: the first simSpikeN ADC samples of each throttle run read simSpikeV instead
+static int simSpikeN=0, simSampleI=0; static float simSpikeV=0;
+static int analogReadMilliVolts(int){ float v=(simSampleI++<simSpikeN ? simSpikeV : simThrottleV)*10.0f/20.0f; if(v>3.10f) v=3.10f; return (int)(v*1000.0f); }
 static void digitalWrite(int,int v){ relay=v; }
 static float thStartVolts(){ return 1.15f; } static float dacIdleVolts(){ return 0.85f; }
 static bool throttleBypass=false; static float simThEnd=3.9f; static float thEndVolts(){ return simThEnd; } static int FDI_TH_END=-1; static float fdVal(int, float d){ return d; }
@@ -81,7 +87,7 @@ static float outV(){ return relay ? dacV() : simThrottleV; }  // what the CONTRO
 static int fails=0;
 static void check(bool c,const char* m){ if(!c){ printf("  FAIL: %s\n",m); fails++; } }
 static bool beatAlive=true;
-static void tick(float thrV, float pitch, int n=1){ for(int i=0;i<n;i++){ nowMs+=10; if(beatAlive) standBeatMs=nowMs; imuBeatMs=nowMs; dacLastOkMs=nowMs; simThrottleV=thrV; readThrottleAndDriveDAC(pitch);} }
+static void tick(float thrV, float pitch, int n=1){ for(int i=0;i<n;i++){ nowMs+=10; if(beatAlive) standBeatMs=nowMs; imuBeatMs=nowMs; dacLastOkMs=nowMs; simThrottleV=thrV; simSampleI=0; readThrottleAndDriveDAC(pitch);} }
 int main(){
   printf("0. Before the DAC is proven at boot (relay off): what does the controller get?\n");
   dacOk=false; for(int i=0;i<5;i++){ nowMs+=10; imuBeatMs=nowMs; simThrottleV=4.2f; readThrottleAndDriveDAC(0);} 
@@ -120,8 +126,8 @@ int main(){
     printf("   re-rise during return: %.2f V -> %.2f V (cutting stays instant)\n",o1,o2); }
   { tick(0.85f,0,60); tick(4.2f,0,30); tick(4.2f,22,30); float a=outV(); tick(4.2f,18,1); float b=outV();
     printf("   inside the zone, front sinks 22->18 deg: %.2f V -> %.2f V in 10 ms (feathering responds instantly)\n",a,b); check(b>a+0.5f,"zone feather too slow"); }
-  { tick(0.85f,0,60); tick(4.2f,0,30); float ro=0; tick(4.2f,30,10); tick(0.85f,0,5); tick(4.2f,0,1); ro=outV();
-    printf("   roll off then twist again after a cut: %.2f V immediately (full pop available)\n",ro); check(ro>3.5f,"re-pop not instant"); }
+  { tick(0.85f,0,60); tick(4.2f,0,30); float ro=0; tick(4.2f,30,10); tick(0.85f,0,5); tick(4.2f,0,2); ro=outV();
+    printf("   roll off then twist again after a cut: %.2f V within 20 ms (full pop available; 2 runs = grip filter)\n",ro); check(ro>3.5f,"re-pop not instant"); }
   printf("9. REPRO: riding level, throttle pinned, frame vibration +/-1.5 deg (gov on, cut 25)\n");
   { tick(0.85f,0,40); tick(4.2f,0,30); srand(7); int low=0; float minO=9; for(int i=0;i<500;i++){ float p=((rand()%3001)-1500)/1000.0f; tick(4.2f,p,1); float o=outV(); if(o<3.7f) low++; if(o<minO) minO=o; }
     printf("   samples below full power: %d of 500 (min %.2f V)\n",low,minO); check(low<10,"vibration triggers the governor on level ground"); }
@@ -244,6 +250,19 @@ int main(){
       printf("   frame-sensor angle stops updating: test %s, out %.2f V\n",standTestPct?"STILL ON":"off",outV()); check(standTestPct==0 && outV()<0.9f,"stale frame angle did not stop test");
       wheelieGovEnabled=true; tick(0.85f,0,40); }
     standTestPct=0; standCut=true; tick(0.85f,0,40); wheelieGovEnabled=false; }
+  printf("19. Frame-sensor data crosstalk on the grip wire (bench 2026-12-04: rest 0.90 V, spikes to 1.64 V)\n");
+  { wheelieGovEnabled=false; tick(0.90f,0,40);
+    int bad=0; simSpikeV=1.64f; simSpikeN=2; for(int i=0;i<300;i++){ tick(0.90f,0,1); if(outV()>0.9f) bad++; }
+    printf("   2 of 5 samples spiked on EVERY run for 3 s: %d runs gave power\n",bad); check(bad==0,"partial-sample spikes reached the controller");
+    bad=0; for(int i=0;i<50;i++){ simSpikeN=5; tick(0.90f,0,1); if(outV()>0.9f) bad++; simSpikeN=0; tick(0.90f,0,3); if(outV()>0.9f) bad++; }
+    printf("   whole run spiked (all 5 samples), isolated, 50 times: %d runs gave power\n",bad); check(bad==0,"one fully-spiked run reached the controller");
+    simSpikeN=5; tick(0.90f,0,2); float two=outV(); simSpikeN=0; tick(0.90f,0,5);
+    printf("   two fully-spiked runs in a row: %.2f V (passes: the filter's limit, 20 ms of real signal)\n",two);
+    tick(0.90f,0,1); bad=0; tick(0.98f,0,50); printf("   rest crept to 0.98 V: out %.2f V (deadband now to 1.00 V)\n",outV()); check(outV()<0.9f,"0.98 V rest gave power");
+    tick(0.90f,0,40); int ms=0; while(outV()<3.5f && ms<200){ tick(4.2f,0,1); ms+=10; }
+    printf("   real full twist: %d ms to full power (one extra 10 ms run for the two-run rule)\n",ms); check(ms<=30,"twist response too slow");
+    tick(4.2f,0,20); tick(0.85f,0,1); printf("   release: %.2f V after one run (drops at once)\n",outV()); check(outV()<0.9f,"release not immediate");
+    simSpikeN=0; tick(0.90f,0,40); }
   printf("7. Random torture: 200k steps, output must never exceed the rider's own request\n");
   std::mt19937 r(7); std::uniform_real_distribution<float> U(0,1); int viol=0, stockSteps=0;
   for(int i=0;i<200000;i++){ wheelieGovEnabled=U(r)<0.7f; float th=U(r)<0.05f?5.0f*U(r)+0.0f: 0.85f+3.4f*U(r); float p=-10+60*U(r);

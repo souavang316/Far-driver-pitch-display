@@ -1,6 +1,28 @@
 void readThrottleAndDriveDAC(float relativePitch) {
-    // Factory-calibrated reading (raw/4095*3.3 is off by up to ~0.2 V on the S3)
-    float readVoltage = analogReadMilliVolts(THROTTLE_IN_PIN) / 1000.0f;
+    // Factory-calibrated reading (raw/4095*3.3 is off by up to ~0.2 V on the S3), noise-proofed.
+    // The frame sensor's 3 Mbaud SH-2 data couples into the grip wire in the bundle: on the bench (BYPASS,
+    // 2026-12-04) the grip read up to +0.7 V spikes, 11 per 30 s with the sensor sending, 2 tiny ones with
+    // it silenced, and with the relay on every spike reached the controller as a motor twitch.
+    // 1) GRIP_ADC_N samples spread over ~0.6 ms (longer than one sensor packet burst), median: a spike that
+    //    lands on a few samples is ignored.
+    // 2) the reading may only RISE to a value also seen on the previous run (min of the two, 10 ms): one
+    //    bad run can't open the throttle; a drop / release still acts at once.
+    float readVoltage;
+    {
+        int mv[GRIP_ADC_N];
+        for (int i = 0; i < GRIP_ADC_N; i++) {
+            if (i) delayMicroseconds(GRIP_ADC_GAP_US);
+            int v = analogReadMilliVolts(THROTTLE_IN_PIN), k = i;
+            while (k > 0 && mv[k - 1] > v) { mv[k] = mv[k - 1]; k--; }   // insertion sort
+            mv[k] = v;
+        }
+        float med = mv[GRIP_ADC_N / 2] / 1000.0f;
+        static float prevMed = 0.0f;
+        readVoltage = fminf(med, prevMed);
+        prevMed = med;
+        float rawV = mv[GRIP_ADC_N - 1] / 1000.0f * ((THROTTLE_DIV_TOP_OHMS + THROTTLE_DIV_BOT_OHMS) / THROTTLE_DIV_BOT_OHMS);
+        if (rawV > dbgGripRawMaxV) dbgGripRawMaxV = rawV;        // diagnostic only: what the spikes would have been
+    }
 
     // Undo the divider: 10k/22k -> x1.4545
     float throttleVoltage = readVoltage * ((THROTTLE_DIV_TOP_OHMS + THROTTLE_DIV_BOT_OHMS) / THROTTLE_DIV_BOT_OHMS);
@@ -218,6 +240,8 @@ void readThrottleAndDriveDAC(float relativePitch) {
 
     finalOutputVoltage = fminf(finalOutputVoltage, DAC_MAX_OUT_V);
     lastThrottleV = throttleVoltage; lastDacV = finalOutputVoltage;   // ride log + wheelie page
+    if (throttleVoltage > dbgGripMaxV) dbgGripMaxV = throttleVoltage;  // diagnostic only (read + reset by the [thr] print)
+    if (finalOutputVoltage > dbgDacMaxV) dbgDacMaxV = finalOutputVoltage;
     {   // controller writes stop if the throttle opens. One noisy ADC sample above 1 V used to abort them
         // (events: "ABORTED (THROTTLE OPENED)" with the grip at rest); a real twist still shows within ~30 ms.
         static float h[3] = { 0, 0, 0 }; static uint8_t hi = 0;
