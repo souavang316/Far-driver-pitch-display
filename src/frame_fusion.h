@@ -34,7 +34,8 @@ void  ffSetFrame(const float g0[3], const float nax[3]);  // calibration: level 
 void  ffGyro(float gx, float gy, float gz, float dt, uint32_t nowMs);          // rad/s; dt = s since the last gyro sample
 void  ffAccel(float ax, float ay, float az, float wheelAccG, bool wheelStopped, uint32_t nowMs);   // m/s^2
 float ffPitch(uint32_t nowMs);                            // deg, nose up +; NAN if not running or the gyro went quiet
-float ffRateDps();                                        // pitch rate from the gyro, deg/s
+float ffRateDps();                                        // pitch rate from the gyro, deg/s (nose up +)
+bool  ffRateFresh(uint32_t nowMs);                         // calibrated and a gyro sample within the last 30 ms
 
 // Game rotation vector quaternion (i, j, k, real) -> the same pitch/roll pair a UART-RVC packet carries,
 // so the governor's angle path is unchanged whichever mode the sensor is in:

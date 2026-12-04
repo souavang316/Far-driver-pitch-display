@@ -38,12 +38,16 @@ static bool ceilingCut=false;
 static void popSample(float,float,float,float){}
 static uint8_t govMode=0; static float holdTargetDeg=15; static bool holdActive=false;
 #define GOV_RATE_TAU_S 0.05f
+#define GOV_GYRO_TAU_S 0.02f
 #define GOV_TRIM_ZONE_DEG 5.0f
 #define GOV_LEAD_FREE_DPS 20.0f
 #define GOV_RETURN_S 0.5f
 #define GOV_LEAD_MIN_DEG 4.0f
 #define GOV_ZONE_FLOOR_DEG 8.0f
-float govRateDps=0; static float govPredicted=0;
+float govRateDps=0; static float govPredicted=0; volatile bool govRateFromGyro=false;
+// gyro pitch rate (SH-2 mode, proven): off = the governor differences the angle, as before
+static bool simGyroOn=false; static float simGyroDps=0, simGyroNoise=0; static unsigned gyroSeed=1;
+static bool govGyroRate(float& d){ if(!simGyroOn) return false; gyroSeed=gyroSeed*1103515245u+12345u; float u=((gyroSeed>>8)&0xFFFF)/32767.5f-1.0f; d=simGyroDps+simGyroNoise*u; return true; }
 #define DAC_FRESH_MS 80
 #define RELAY_EN_PIN 40
 #define HIGH 1
@@ -178,6 +182,48 @@ int main(){
     printf("   at 24 deg: %.2f V, sunk to 8 deg in 160 ms: %.2f V (instant catch, no ramp)\n",a,b); check(b>3.7f,"mid-air catch is ramped");
     tick(4.3f,8,1); for(int i=0;i<8;i++) tick(4.3f,8-i,1); tick(4.3f,0,1); float c=outV(); tick(4.3f,0,25); float d=outV();
     printf("   landed after a full cut path: right away %.2f V, 0.25 s later %.2f V\n",c,d); targetPitchCut=25; }
+  printf("18. GYRO RATE (SH-2, proven): the same logged pops with the rate measured by the gyro\n");
+  { struct P{const char* n; float t[12]; float a[12]; int k; float peak;};
+    P ps[]={{"ride5 274s (82)",{273.64,273.79,273.96,274.07,274.20,274.34,274.48,274.69},{1.5,3.7,13.0,16.7,21.8,32.3,53.0,82.3},8,82.3f},
+            {"ride7 78s (63)",{77.10,77.20,77.33,77.43,77.56,77.70,77.86,78.08},{6.2,6.0,8.8,12.6,17.9,27.2,42.6,62.8},8,62.8f},
+            {"ride7 104s (62)",{103.81,103.91,104.06,104.30,104.44,104.62},{-0.8,1.7,10.4,22.3,36.8,62.2},6,62.2f},
+            {"ride8 322s (56)",{320.93,321.10,321.34,321.50,321.66,321.88},{3.8,10.0,22.6,31.7,43.0,56.4},6,56.5f},
+            {"ride8 340s (54)",{339.43,339.55,339.70,339.80,339.91,340.05,340.19,340.36},{0.3,3.0,7.9,10.4,15.0,21.7,32.6,53.7},8,53.7f},
+            {"ride8 216s (37)",{215.21,215.39,215.50,215.65,215.79,215.94,216.11},{5.2,11.6,15.1,19.8,25.7,34.2,37.4},7,37.4f},
+            {"ride7 45s (23)",{44.07,44.19,44.37,44.49,44.62,44.77,44.90},{4.0,6.6,11.1,13.5,15.6,20.1,23.0},7,23.0f},
+            {"ride7 144s (21)",{143.83,144.01,144.22,144.34,144.49,144.62},{4.4,8.6,12.1,14.9,17.8,20.8},6,20.8f}};
+    // run one pop: mode 0 = angle rate, 1 = gyro, 2 = gyro + 15 deg/s vibration noise, 3 = gyro drops out halfway
+    auto run=[&](const P& q, bool gov, int mode, float& trim, float& cutA){
+      wheelieGovEnabled=gov; govMode=GOV_MODE_LIMIT; targetPitchCut=25; simGyroOn=false; simGyroNoise=0; tick(0.85f,0,60);
+      simGyroOn=(mode>0); simGyroNoise=(mode==2)?15.0f:0.0f; simGyroDps=0; tick(4.3f,q.a[0],30);
+      trim=-1; cutA=-1;
+      for(int i=0;i+1<q.k;i++){ int n=(int)((q.t[i+1]-q.t[i])*100+0.5f); float slope=(q.a[i+1]-q.a[i])/(q.t[i+1]-q.t[i]);
+        if(mode==3 && i==q.k/2) simGyroOn=false;
+        for(int j=0;j<n;j++){ float a=q.a[i]+(q.a[i+1]-q.a[i])*j/n; simGyroDps=slope; tick(4.3f,a,1); float o=outV(); if(trim<0&&o<3.75f) trim=a; if(cutA<0&&o<0.9f) cutA=a; } }
+      simGyroOn=false; simGyroNoise=0; };
+    printf("   LIMIT, cut 25 (trim / full cut, deg):     angle rate     gyro rate   gyro+noise  gyro lost halfway\n");
+    for(auto&q:ps){ float t0,c0,t1,c1,t2,c2,t3,c3; run(q,true,0,t0,c0); run(q,true,1,t1,c1); run(q,true,2,t2,c2); run(q,true,3,t3,c3);
+      printf("   %-18s %20.1f/%4.1f %8.1f/%4.1f %8.1f/%4.1f %8.1f/%4.1f\n",q.n,t0,c0,t1,c1,t2,c2,t3,c3);
+      if(q.peak<25){ check(c1<0 && c2<0 && c3<0,"easy lift (under the cutoff) fully cut with the gyro rate"); continue; }
+      check(c1>0 && c1<=c0+0.5f,"gyro rate cut later than the angle rate");
+      check(c2>0 && c2<=25.5f,"gyro + vibration: full cut missing or past the cutoff");
+      check(c3>0 && c3<=fmaxf(c0,c1)+0.5f,"gyro lost mid-pop: cut later than either source alone"); }
+    printf("   CEILING only (governor OFF):                angle rate     gyro rate   gyro+noise\n");
+    for(auto&q:ps){ float t,c0,c1,c2; run(q,false,0,t,c0); run(q,false,1,t,c1); run(q,false,2,t,c2);
+      printf("   %-18s real peak %5.1f %13.1f %13.1f %12.1f\n",q.n,q.peak,c0,c1,c2);
+      if(q.peak>45){ check(c1>0&&c1<36,"gyro: ceiling too late for a >45 snap"); check(c2>0&&c2<36,"gyro+noise: ceiling too late for a >45 snap"); }
+      else if(q.peak<25){ check(c1<0,"gyro: ceiling cut an easy lift"); check(c2<0,"gyro+noise: ceiling cut an easy lift"); } }
+    struct Case{const char* n; float A,tau,bal,G;} cs[]={{"nominal",1300,0.15f,80,1000},{"strong motor",1700,0.15f,80,1000},{"weak motor",1050,0.15f,80,1000},{"slow controller",1300,0.30f,80,1000},{"heavier front",1300,0.15f,80,1150},{"balance pt 60",1300,0.15f,60,1000}};
+    printf("   WHEELIE HOLD (target 15, cutoff 25) with the gyro rate (+15 deg/s noise):\n");
+    for(auto&c:cs){ govMode=GOV_MODE_HOLD; holdTargetDeg=15; targetPitchCut=25; wheelieGovEnabled=true; simGyroOn=false; tick(0.85f,0,60);
+      simGyroOn=true; simGyroNoise=15.0f;
+      float th=0,w=0,ul=0,G=c.G; float peak=0,minAfter=99,sum=0,sum2=0; int n=0; bool landed=false;
+      for(int k=0;k<600;k++){ simGyroDps=w; tick(4.3f,th,1); float v=outV(); float u=v<1.16f?0:(v-1.15f)/(3.85f-1.15f); ul+=(u-ul)*(0.01f/c.tau);
+        float a=c.A*ul - G*sinf((c.bal-th)*3.14159f/180); if(th<=0&&a<0){a=0;w=0;} w+=a*0.01f; th+=w*0.01f; if(th<0){th=0;w=0;}
+        if(th>peak) peak=th; if(k>200){ if(th<minAfter)minAfter=th; sum+=th; sum2+=th*th; n++; if(th<1) landed=true; } }
+      float mean=sum/n, sd=sqrtf(fmaxf(0,sum2/n-mean*mean));
+      printf("   %-18s peak %5.1f  then holds %5.1f +/- %4.1f deg (min %5.1f)%s\n",c.n,peak,mean,sd,minAfter,landed?"  LANDED":""); check(peak<28.0f,"gyro: hold went well past cutoff"); }
+    simGyroOn=false; simGyroNoise=0; govMode=GOV_MODE_LIMIT; wheelieGovEnabled=true; targetPitchCut=25; }
   printf("8. STAND TEST power: only during a run (standCut clear) and only with the grip RELEASED\n");
   { wheelieGovEnabled=true; tick(0.85f,0,40); standTestPct=25; standDrivePct=25; standTestStartMs=nowMs; standCut=true;
     float exp25=1.15f+0.25f*(3.85f-1.15f);

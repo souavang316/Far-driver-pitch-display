@@ -85,6 +85,7 @@ struct EvtLine { char s[EVT_LEN]; };
 static QueueHandle_t evtQ = nullptr;
 float pitchCorrNow(); float accelTiltAccG();   // main.cpp / accel_tilt.cpp: corrected angle + wheel accel (logged)
 float pitchGyroNow();                          // main.cpp: dash-side gyro angle, SH-2 mode only (NAN otherwise; logged)
+extern volatile bool govRateFromGyro;          // main.cpp: the governor's rate_dps came from the gyro
 extern volatile bool relayOn;   // main.cpp: relay state (1 = controller gets the dash DAC, 0 = raw grip)
 void eventLog(const char* fmt, ...) {
     EvtLine e;
@@ -180,7 +181,7 @@ static void writerTask(void*) {
             File f = SD_MMC.open(path, FILE_WRITE);
             if (!f) { sdFail("open ride file"); f = SD_MMC.open(path, FILE_WRITE); }
             bool ok = f && f.println("ms,time,mph,rpm,volts,phase_a,line_a,watts,ctrl_f,motor_f,pitch_deg,"
-                                     "gov_on,gov_cut,throttle_v,dac_v,mode,trip_mi,trip_wh,gov_mode,hold_deg,holding,rate_dps,brake,relay,pitch_corr,acc_g,pitch_gyro") > 0;
+                                     "gov_on,gov_cut,throttle_v,dac_v,mode,trip_mi,trip_wh,gov_mode,hold_deg,holding,rate_dps,brake,relay,pitch_corr,acc_g,pitch_gyro,rate_src") > 0;
             if (f) f.close();
             portENTER_CRITICAL(&mux); st.error = !ok; st.active = ok; portEXIT_CRITICAL(&mux);
             eventLog("RIDE LOG: %s %s", ok ? "recording" : "COULD NOT OPEN", path);
@@ -287,11 +288,11 @@ void logTick(float relPitch, bool govCut, float throttleV, float dacV) {
     char gyr[12] = "";                                      // blank unless the frame sensor runs in SH-2 mode
     float pg = pitchGyroNow();
     if (isfinite(pg)) snprintf(gyr, sizeof(gyr), "%.1f", pg);
-    int len = snprintf(line, sizeof(line), "%lu,%s,%s,%.1f,%d,%d,%.2f,%.2f,%u,%.3f,%.1f,%s,%.0f,%d,%.0f,%s,%d,%.1f,%.3f,%s\n",
+    int len = snprintf(line, sizeof(line), "%lu,%s,%s,%.1f,%d,%d,%.2f,%.2f,%u,%.3f,%.1f,%s,%.0f,%d,%.0f,%s,%d,%.1f,%.3f,%s,%s\n",
         (unsigned long)now, ts, ctl, relPitch,
         wheelieGovEnabled ? 1 : 0, govCut ? 1 : 0, throttleV, dacV, fd.modeCode, trip.distMi, trip.whUsed,
         govMode == GOV_MODE_HOLD ? "HOLD" : "LIMIT", holdTargetDeg, holdActive ? 1 : 0, govRateDps,
-        fd.commsActive ? (fdCfg.brake ? "1" : "0") : "", relayOn ? 1 : 0, pitchCorrNow(), accelTiltAccG(), gyr);
+        fd.commsActive ? (fdCfg.brake ? "1" : "0") : "", relayOn ? 1 : 0, pitchCorrNow(), accelTiltAccG(), gyr, govRateFromGyro ? "G" : "A");   // rate_src: G = gyro, A = from the angle
     if (len > 0 && xStreamBufferSend(sbuf, line, len, 0) == (size_t)len) {
         portENTER_CRITICAL(&mux); st.rows++; portEXIT_CRITICAL(&mux);
     }

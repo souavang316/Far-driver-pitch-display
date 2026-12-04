@@ -163,6 +163,7 @@ static volatile uint16_t dacIdleCodeCache = 0;   // idle DAC code, refreshed by 
 #define CEIL_COAST_DECEL    1.0e9f  // rate^2 term disabled (it was fitted to logs distorted by the old 150-250 ms loop freezes)
 #define CEIL_MIN_DEG        5.0f    // ceiling look-ahead only once the front is actually up
 #define GOV_RATE_TAU_S      0.05f                // smoothing of the angle rate used for the prediction
+#define GOV_GYRO_TAU_S      0.02f                // light smoothing of the gyro rate (vibration); far less lag than the angle rate
 #define GOV_TRIM_ZONE_DEG   5.0f                 // feather zone: full power until 5 deg below the cutoff, fades to 0 at it
                                                  // (was 10: rider lost ~25-45% power from 14-18 deg, ride_0024/0026)
 #define GOV_LEAD_FREE_DPS   20.0f                // rises slower than this (feathering) get NO look-ahead
@@ -170,6 +171,7 @@ static volatile uint16_t dacIdleCodeCache = 0;   // idle DAC code, refreshed by 
 #define GOV_LEAD_MIN_DEG    4.0f    // look-ahead ignored below this angle (ground bumps/landings)
 #define GOV_ZONE_FLOOR_DEG  8.0f    // trim never starts below this angle                 // after a trim/cut, full throttle comes back over this long
 float govRateDps = 0.0f; static float govPredicted = 0.0f;   // for logging / display
+volatile bool govRateFromGyro = false;                       // the rate above came from the gyro (log)
 uint8_t govMode = GOV_MODE_LIMIT;      // LIMIT = ceiling + cut (classic) / HOLD = balance the wheelie at holdTargetDeg
 float   holdTargetDeg = 15.0f;         // HOLD mode target angle (rider-adjustable on the GOVERNOR page)
 bool    holdActive = false;
@@ -568,6 +570,7 @@ static uint32_t frameTryMs = 0, frameLockMs = 0;
 static uint8_t extCalMode = FMODE_RVC;            // mode the stored calibration was made in (old ones: RVC)
 static volatile uint32_t extCalVer = 1;           // bumped whenever extG0 / extNAx change (dash gyro angle follows)
 static volatile bool extCalModePending = false;   // loop(): log + toast "calibration from the other mode"
+static void gyroRateSet(bool ok, const char* why);   // governor gyro rate trusted / not (below)
 // Signed angle of 'cur' from 'lvl' about axis 'n'
 static float vecPitch(const float curIn[3], const float lvlIn[3], const float n[3]) {
     float cur[3] = {curIn[0], curIn[1], curIn[2]}, lvl[3] = {lvlIn[0], lvlIn[1], lvlIn[2]};
@@ -584,6 +587,7 @@ static void frameLock(uint8_t mode) {
     eventLog(mode == FMODE_SH2 ? "FRAME SENSOR: link = SH-2 (3 Mbaud, gyro + accelerometer): governor angle from its game rotation vector, dash gyro angle logged"
                                : "FRAME SENSOR: link = UART-RVC (115200, receive only): no gyro angle in this mode");
     if (extCalibrated && extCalMode != mode) { extCalibrated = false; extCalModePending = true; }
+    if (mode != FMODE_SH2) gyroRateSet(false, "sensor not in SH-2 mode");
 }
 // One angle sample from either mode (sensor pitch/roll, deg). Same checks and the same gravity vector
 // the governor has always used.
@@ -673,7 +677,8 @@ static void sh2OnReport(const Sh2Report& r) {
             float a[3] = { r.v[0] / am, r.v[1] / am, r.v[2] / am };
             float off = acosf(constrain(dotProd(a, g), -1.0f, 1.0f)) * 180.0f / PI;
             eventLog("FRAME SENSOR: SH-2 check: accelerometer vs orientation 'down' differ by %.1f deg -> %s", off,
-                     off < 3.0f ? "OK" : "MISMATCH (gyro angle will be wrong; governor angle unaffected)");
+                     off < 3.0f ? "OK" : "MISMATCH (gyro angle and rate will be wrong; governor angle unaffected)");
+            if (off >= 3.0f) gyroRateSet(false, "SH-2 axis check failed");
         }
     }
 }
@@ -762,12 +767,60 @@ static void publishAngle() {
 float relPitchNow() { return pitchAngle; }
 float pitchCorrNow() { return pitchAngle - accelTiltDeg(); }   // frame angle minus the modelled acceleration tilt (LOGGED ONLY: the governor still uses relPitchNow)
 float pitchGyroNow() { return frameMode == FMODE_SH2 ? ffPitch(millis()) : NAN; }   // dash gyro angle, SH-2 only (LOGGED ONLY)
+// ---- gyro pitch rate for the governor ----
+// The governor's look-ahead, ceiling and HOLD damping need how fast the front is rising. The gyro measures
+// that directly (no differencing, no smoothing lag, no acceleration drift in it). It is only used once it
+// has been PROVEN on real motion: with the wheel stopped (no acceleration, so the angle is honest), the
+// front moved 8+ deg and the gyro's integral agreed with the angle change within 25 % and in sign. The
+// CALIBRATE lift does exactly that. A wrong axis or sign would make a rising front look like a falling
+// one (late cut), so until proven - or if a later lift disagrees - the governor differences the angle
+// as it always has. The result is saved, so it isn't needed every ride.
+static volatile bool gyroRateOk = false;
+static volatile bool gyroRateSave = false;        // loop(): store gyroRateOk in settings memory
+static void gyroRateSet(bool ok, const char* why) {
+    if (ok == gyroRateOk) return;
+    gyroRateOk = ok; gyroRateSave = true;
+    eventLog(ok ? "GOVERNOR: gyro pitch rate PROVEN (%s) -> the governor now uses the gyro's rate"
+                : "GOVERNOR: gyro pitch rate NOT trusted (%s) -> the governor uses the angle's rate", why);
+}
+static void gyroRateVerify(uint32_t now) {                  // imuTask, every 3 ms
+    static uint32_t t0 = 0, lastMs = 0; static float a0 = 0, gInt = 0;
+    bool still = fd.commsActive && fd.motorRPM == 0;
+    if (!(frameMode == FMODE_SH2 && extCalibrated && ffRateFresh(now) && isfinite(pitchAngle) && still && now - extLastMs < FRAME_STALE_MS)) {
+        t0 = 0; return;
+    }
+    float dt = (lastMs && now - lastMs < 50) ? (now - lastMs) / 1000.0f : 0.0f; lastMs = now;
+    float da = t0 ? pitchAngle - a0 : 0.0f;
+    if (!t0 || now - t0 > 6000 || (now - t0 > 3000 && fabsf(da) < 2.0f)) { t0 = now; a0 = pitchAngle; gInt = 0; return; }
+    gInt += ffRateDps() * dt;
+    if (fabsf(da) >= 8.0f) {
+        bool match = gInt * da > 0.0f && fabsf(gInt - da) <= 0.25f * fabsf(da);
+        char why[72]; snprintf(why, sizeof(why), "lift %+.1f deg, gyro %+.1f deg", da, gInt);
+        gyroRateSet(match, why);
+        t0 = 0;
+    }
+}
+bool govGyroRate(float& dps) {                              // throttle task: the gyro's pitch rate, if proven and fresh
+    if (!gyroRateOk || frameMode != FMODE_SH2 || !ffRateFresh(millis())) return false;
+    dps = ffRateDps();
+    return isfinite(dps);
+}
 bool angleFresh() { return extSeen && millis() - imuBeatMs < IMU_STALE_MS; }   // tests refuse to start without it
 // ---- frame link readout (setup screen + USB serial): what is actually arriving on GPIO41 ----
 static uint32_t fBytesPS = 0, fPktsPS = 0, fBadPS = 0;
 static void frameLinkTick() {                             // called from loop(): per-second rates
     static uint32_t t0 = 0, b0 = 0, p0 = 0, e0 = 0;
     uint32_t now = millis();
+    {   static bool lastSrc = false; static uint32_t lastLog = 0, flips = 0;   // governor rate source changes (rate-limited log)
+        bool src = govRateFromGyro;
+        if (src != lastSrc) { lastSrc = src; flips++;
+            if (now - lastLog > 5000) { lastLog = now;
+                eventLog("GOVERNOR: pitch rate now from %s (%u source changes so far)", src ? "the GYRO" : "the angle (gyro rate not available)", (unsigned)flips); } }
+    }
+    if (gyroRateSave) {
+        gyroRateSave = false;
+        prefs.begin("gov", false); prefs.putBool("xgyro", gyroRateOk); prefs.end();
+    }
     if (extCalModePending) {
         extCalModePending = false;
         eventLog("FRAME SENSOR: link is now %s but the saved calibration was made in %s mode -> calibration INVALID, run CALIBRATE",
@@ -914,6 +967,7 @@ static void imuTask(void*) {
         if (imuReady) qmi.getAccelerometer(acc.x, acc.y, acc.z);   // screen flip only, never the angle
         frameRxPoll();                                    // frame sensor packets (GPIO41)
         publishAngle();                                   // the governor's angle + freshness
+        gyroRateVerify(millis());                         // prove (or disprove) the gyro rate on real lifts
         static bool stackLogged = false;                  // once, a minute in: how close the stack came to full
         if (!stackLogged && millis() > 60000) { stackLogged = true; eventLog("IMU TASK: %u bytes of stack never used (of 5120)", (unsigned)uxTaskGetStackHighWaterMark(nullptr)); }
         vTaskDelayUntil(&last, pdMS_TO_TICKS(IMU_PERIOD_MS));
@@ -1458,7 +1512,8 @@ void readThrottleAndDriveDAC(float relativePitch) {
     // is rate-limited (full range in GOV_RETURN_S) once the front has dropped below the trim zone, so a
     // dropping front never hands back full power at once. Inside the zone it can feather freely.
     {
-        static float prevRel = NAN, rateF = 0.0f;
+        static float prevRel = NAN, rateD = 0.0f, rateG = 0.0f;
+        static bool gyroWas = false;
         static uint32_t prevMs = 0;
         static float govPrevOut = 0.0f;
         static bool govRecovering = false;
@@ -1467,10 +1522,21 @@ void readThrottleAndDriveDAC(float relativePitch) {
         prevMs = tnow;
         if (isfinite(relativePitch) && isfinite(prevRel) && dtg > 0.0f && dtg < 0.1f) {
             float r = constrain((relativePitch - prevRel) / dtg, -400.0f, 400.0f);
-            rateF += (dtg / (GOV_RATE_TAU_S + dtg)) * (r - rateF);
-        } else if (dtg >= 0.1f || !isfinite(relativePitch)) rateF = 0.0f;
+            rateD += (dtg / (GOV_RATE_TAU_S + dtg)) * (r - rateD);
+        } else if (dtg >= 0.1f || !isfinite(relativePitch)) rateD = 0.0f;
         prevRel = relativePitch;
-        govRateDps = rateF;
+        // Rate source: the gyro, measured directly, once it is proven (govGyroRate); else the angle's rate.
+        // Either way the switch is smooth: the gyro filter starts from the angle rate, and falls straight
+        // back to the (always running) angle rate if the gyro goes quiet.
+        float gyroDps = 0.0f;
+        bool useGyro = govGyroRate(gyroDps);
+        if (useGyro) {
+            if (!gyroWas) rateG = rateD;
+            if (dtg > 0.0f && dtg < 0.1f) rateG += (dtg / (GOV_GYRO_TAU_S + dtg)) * (constrain(gyroDps, -400.0f, 400.0f) - rateG);
+        }
+        gyroWas = useGyro;
+        float rateF = useGyro ? rateG : rateD;
+        govRateDps = rateF; govRateFromGyro = useGyro;
 
         float request = finalOutputVoltage;
         static float holdI = HOLD_BASE;
@@ -3091,6 +3157,7 @@ void setup() {
     if (!extCalibrated || prefs.getBytes("xg0c", extG0cal, sizeof(extG0cal)) != sizeof(extG0cal))
         for (int i = 0; i < 3; i++) extG0cal[i] = extG0[i];
     extCalMode = prefs.getUChar("xmode", FMODE_RVC) == FMODE_SH2 ? FMODE_SH2 : FMODE_RVC;   // older calibrations: RVC
+    gyroRateOk = extCalibrated && extCalMode == FMODE_SH2 && prefs.getBool("xgyro", false);  // proven before (re-checked on lifts)
     extCalVer++;
     prefs.end();
 

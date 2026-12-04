@@ -18,6 +18,7 @@ HDR = {
 }
 HDR[26] = HDR[24] + ",pitch_corr,acc_g"
 HDR[27] = HDR[26] + ",pitch_gyro"
+HDR[28] = HDR[27] + ",rate_src"
 ROW = re.compile(rb"^\d{3,9},(\d\d:\d\d:\d\d)?,[-0-9.,A-Z]*$")
 
 def main():

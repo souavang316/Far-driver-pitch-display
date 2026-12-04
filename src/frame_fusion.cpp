@@ -107,3 +107,4 @@ float ffPitch(uint32_t nowMs) {
     return ffTh;
 }
 float ffRateDps() { return ffRate; }
+bool ffRateFresh(uint32_t nowMs) { uint32_t g = ffGyroMs; return ffFrame && g && (int32_t)(nowMs - g) <= 30; }

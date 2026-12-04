@@ -61,7 +61,8 @@ void readThrottleAndDriveDAC(float relativePitch) {
     // is rate-limited (full range in GOV_RETURN_S) once the front has dropped below the trim zone, so a
     // dropping front never hands back full power at once. Inside the zone it can feather freely.
     {
-        static float prevRel = NAN, rateF = 0.0f;
+        static float prevRel = NAN, rateD = 0.0f, rateG = 0.0f;
+        static bool gyroWas = false;
         static uint32_t prevMs = 0;
         static float govPrevOut = 0.0f;
         static bool govRecovering = false;
@@ -70,10 +71,21 @@ void readThrottleAndDriveDAC(float relativePitch) {
         prevMs = tnow;
         if (isfinite(relativePitch) && isfinite(prevRel) && dtg > 0.0f && dtg < 0.1f) {
             float r = constrain((relativePitch - prevRel) / dtg, -400.0f, 400.0f);
-            rateF += (dtg / (GOV_RATE_TAU_S + dtg)) * (r - rateF);
-        } else if (dtg >= 0.1f || !isfinite(relativePitch)) rateF = 0.0f;
+            rateD += (dtg / (GOV_RATE_TAU_S + dtg)) * (r - rateD);
+        } else if (dtg >= 0.1f || !isfinite(relativePitch)) rateD = 0.0f;
         prevRel = relativePitch;
-        govRateDps = rateF;
+        // Rate source: the gyro, measured directly, once it is proven (govGyroRate); else the angle's rate.
+        // Either way the switch is smooth: the gyro filter starts from the angle rate, and falls straight
+        // back to the (always running) angle rate if the gyro goes quiet.
+        float gyroDps = 0.0f;
+        bool useGyro = govGyroRate(gyroDps);
+        if (useGyro) {
+            if (!gyroWas) rateG = rateD;
+            if (dtg > 0.0f && dtg < 0.1f) rateG += (dtg / (GOV_GYRO_TAU_S + dtg)) * (constrain(gyroDps, -400.0f, 400.0f) - rateG);
+        }
+        gyroWas = useGyro;
+        float rateF = useGyro ? rateG : rateD;
+        govRateDps = rateF; govRateFromGyro = useGyro;
 
         float request = finalOutputVoltage;
         static float holdI = HOLD_BASE;
