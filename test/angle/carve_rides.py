@@ -2,7 +2,7 @@
 """Recover SPOTTER ride-log rows from a raw SD-card image when the FAT is damaged.
 
 Scans the image for lines that look like ride CSV rows with a given column count
-(26 = firmware with pitch_corr,acc_g; 24 = older firmware), de-duplicates them by
+(27 = firmware with pitch_gyro, 26 = with pitch_corr,acc_g; 24 = older firmware), de-duplicates them by
 their millisecond timestamp, and splits them into rides wherever the time jumps
 by more than --gap seconds (or goes backwards, i.e. a new boot).
 
@@ -17,6 +17,7 @@ HDR = {
     24: "ms,time,mph,rpm,volts,phase_a,line_a,watts,ctrl_f,motor_f,pitch_deg,gov_on,gov_cut,throttle_v,dac_v,mode,trip_mi,trip_wh,gov_mode,hold_deg,holding,rate_dps,brake,relay",
 }
 HDR[26] = HDR[24] + ",pitch_corr,acc_g"
+HDR[27] = HDR[26] + ",pitch_gyro"
 ROW = re.compile(rb"^\d{3,9},(\d\d:\d\d:\d\d)?,[-0-9.,A-Z]*$")
 
 def main():

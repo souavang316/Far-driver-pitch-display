@@ -94,8 +94,10 @@ static AngPh angPh[AP_N];
 static const char* const ANG_PH_NAME[AP_N] = { "GENTLE", "COAST", "BRISK", "BRAKING" };
 static uint8_t angPhase = ANG_GENTLE; static bool angActive = false;
 static uint32_t angT0 = 0, angBrakeSeenMs = 0, angRestN = 0; static float angRestSum = 0;
+static uint32_t angRestGN = 0; static float angRestGSum = 0;      // same, for the dash gyro angle (SH-2 only)
 static uint16_t angLowRpm = 0;
 static double angSxx = 0, angSxy = 0, angSxyC = 0, angSyy = 0, angSyyC = 0; static uint32_t angSn = 0;   // whole-test regression
+static double angGxx = 0, angGxy = 0, angGyy = 0; static uint32_t angGn = 0;                                // ... of the gyro angle
 uint16_t angleTargetRpm() {                       // ANG_MPH real -> motor rpm; 0 = wheel settings missing or implausible
     float k = fdMphPerRpm();
     if (!(k > 0.0f)) return 0;
@@ -103,6 +105,7 @@ uint16_t angleTargetRpm() {                       // ANG_MPH real -> motor rpm; 
     return (rpm >= GND_MIN_TARGET_RPM && rpm <= GND_MAX_TARGET_RPM) ? (uint16_t)lroundf(rpm) : 0;
 }
 static float angRest() { return angRestN ? angRestSum / angRestN : 0.0f; }
+static float angRestG() { return angRestGN ? angRestGSum / angRestGN : 0.0f; }
 static void angBegin(uint8_t k, uint32_t now, uint16_t rpm) {
     AngPh& p = angPh[k]; memset(&p, 0, sizeof(p));
     p.t0 = p.t1 = now; p.r0 = p.r1 = rpm; p.aMax = -1e9f; p.aMin = 1e9f;
@@ -112,6 +115,8 @@ static void angSample(uint8_t k, uint32_t now, uint16_t rpm) {
     if (isfinite(a)) {
         float m = accelTiltDeg(), y = a - angRest(), yc = y - m;
         angSxx += m * m; angSxy += y * m; angSxyC += yc * m; angSyy += y * y; angSyyC += yc * yc; angSn++;
+        float gz = pitchGyroNow();
+        if (isfinite(gz) && angRestGN) { float yg = gz - angRestG(); angGxx += m * m; angGxy += yg * m; angGyy += yg * yg; angGn++; }
     }
     if (isfinite(a)) { p.n++; p.aSum += a; if (a > p.aMax) p.aMax = a; if (a < p.aMin) p.aMin = a; p.iSum += fd.lineAmps; if (fd.lineAmps > p.iMax) p.iMax = fd.lineAmps; }
     p.t1 = now; p.r1 = rpm;
@@ -222,8 +227,9 @@ void standAutoStart(uint8_t ground) {
     standBeatMs = millis();
     standTestPct = ground ? GND_MAX_PCT : standSelPct;
     auTargetRpm = ground == 3 ? angleTargetRpm() : ground ? standSelGndRpmGet() : STAND_PRESETS[standPresetIdx].standRpm;
-    angActive = false; angPhase = ANG_GENTLE; angRestN = 0; angRestSum = 0; memset(angPh, 0, sizeof(angPh));
+    angActive = false; angPhase = ANG_GENTLE; angRestN = 0; angRestSum = 0; angRestGN = 0; angRestGSum = 0; memset(angPh, 0, sizeof(angPh));
     angSxx = angSxy = angSxyC = angSyy = angSyyC = 0; angSn = 0;
+    angGxx = angGxy = angGyy = 0; angGn = 0;
     angLowRpm = auTargetRpm ? (uint16_t)lroundf(auTargetRpm * (ANG_LOW_MPH / ANG_MPH)) : 0;
     auRefRpm = ground ? AUTO_REF_RPM_GND : AUTO_REF_RPM_STAND;
     auArmSince = 0;
@@ -328,15 +334,20 @@ static void angleTick(uint32_t now, uint16_t rpm, bool brk) {
         float rmsRaw = angSn ? sqrtf(angSyy / angSn) : 0.0f, rmsCor = angSn ? sqrtf(angSyyC / angSn) : 0.0f;
         const char* verdict = modelRms < ANG_MIN_MODEL_DEG ? "NOT ENOUGH ACCELERATION TO JUDGE"
                             : gRaw >= ANG_TILT_GAIN ? "ACCELERATION SHOWS AS TILT" : "ANGLE OK";
-        eventLog("ANGLE TEST: acceleration model %.1f deg rms | raw angle: gain %.2f, %.1f deg rms from rest | corrected: gain %.2f, %.1f deg rms",
-                 modelRms, gRaw, rmsRaw, gCor, rmsCor);
+        bool haveG = angGn > angSn / 2 && angGn > 20;                   // the gyro angle ran through most of the test
+        float gGyr = haveG && angGxx > 0 ? angGxy / angGxx : 0.0f, rmsGyr = haveG ? sqrtf(angGyy / angGn) : 0.0f;
+        char gyrTxt[64] = " | gyro angle: n/a (sensor not in SH-2 mode)";
+        if (haveG) snprintf(gyrTxt, sizeof(gyrTxt), " | gyro angle: gain %.2f, %.1f deg rms", gGyr, rmsGyr);
+        eventLog("ANGLE TEST: acceleration model %.1f deg rms | raw angle: gain %.2f, %.1f deg rms from rest | corrected: gain %.2f, %.1f deg rms%s",
+                 modelRms, gRaw, rmsRaw, gCor, rmsCor, gyrTxt);
         char brk2[40] = "";
         if (angBrakeSeenMs) snprintf(brk2, sizeof(brk2), ", brake +%.2f s", (angBrakeSeenMs - angT0) / 1000.0f);
         else strcpy(brk2, ", BRAKE NEVER SEEN");
         eventLog("ANGLE TEST RESULT: rest %+.1f | GENTLE peak %+.1f at %+.0f rpm/s | BRISK peak %+.1f at %+.0f rpm/s | BRAKING min %+.1f at %+.0f rpm/s%s%s -> %s",
                  rest, G.n ? G.aMax : 0.0f, angRate(AP_GENTLE), B.n ? B.aMax : 0.0f, angRate(AP_BRISK), K.n ? K.aMin : 0.0f, angRate(AP_BRAKE),
                  brk2, stopped ? "" : ", NOT STOPPED (40 s)", verdict);
-        snprintf(auResult, sizeof(auResult), "ANGLE: TILT GAIN %.2f (CORRECTED %.2f), RMS %.1f -> %.1f DEG -> %s", gRaw, gCor, rmsRaw, rmsCor, verdict);
+        if (haveG) snprintf(auResult, sizeof(auResult), "ANGLE: TILT GAIN %.2f, GYRO %.2f, RMS %.1f -> %.1f DEG -> %s", gRaw, gGyr, rmsRaw, rmsGyr, verdict);
+        else snprintf(auResult, sizeof(auResult), "ANGLE: TILT GAIN %.2f (CORRECTED %.2f), RMS %.1f -> %.1f DEG -> %s", gRaw, gCor, rmsRaw, rmsCor, verdict);
         standCut = true; standTestPct = 0; auState = AU_IDLE; guardLatch = true;
         toast(auResult);
         break; }
@@ -367,9 +378,10 @@ void standAutoTick() {
     switch (auState) {
     case AU_GRIP:                                                    // WAIT: hands off + wheel stopped for 2 s -> spin
         standCut = true;
-        if (handsOff && !brk && rpm < AUTO_STOP_RPM && relayOn) { if (!auArmSince) { auArmSince = now; angRestN = 0; angRestSum = 0; } }
+        if (handsOff && !brk && rpm < AUTO_STOP_RPM && relayOn) { if (!auArmSince) { auArmSince = now; angRestN = 0; angRestSum = 0; angRestGN = 0; angRestGSum = 0; } }
         else auArmSince = 0;
-        if (auArmSince) { float a = relPitchNow(); if (isfinite(a)) { angRestSum += a; angRestN++; } }   // resting angle (ANGLE TEST baseline)
+        if (auArmSince) { float a = relPitchNow(); if (isfinite(a)) { angRestSum += a; angRestN++; }   // resting angle (ANGLE TEST baseline)
+                          float g = pitchGyroNow(); if (isfinite(g)) { angRestGSum += g; angRestGN++; } }
         if (auArmSince && now - auArmSince >= AUTO_ARM_MS) {
             auArmSince = 0; auRpmPrev = rpm; auRpmPrevMs = now; auRpmRate = 0; auCutWhy[0] = 0;
             auDrive = 0; auHoldI = 0; auHolding = false; auSteadySince = 0; auLastCtl = now; standDrivePct = 0;

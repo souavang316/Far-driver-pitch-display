@@ -30,6 +30,7 @@ static uint8_t standPresetIdx = 0;
 #define standSelPct (STAND_PRESETS[standPresetIdx].pct)
 static float simPitch=0; static float relPitchNow(){ return simPitch; }   // frame-sensor angle (ANGLE TEST)
 static int beeps=0; static void auBeep(bool){ beeps++; }
+static float simGyro=NAN; static float pitchGyroNow(){ return simGyro; }   // dash gyro angle (SH-2 only; NAN = not available)
 #include "../../src/accel_tilt.cpp"   // wheel-acceleration tilt model (ANGLE TEST verdict)
 #include "auto.inc"
 // wheel on a stand: torque-mode controller. rpm samples reach the dash only every 220 ms (BLE)

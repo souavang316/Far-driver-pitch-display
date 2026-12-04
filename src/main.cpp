@@ -33,6 +33,8 @@
 #include "fd_mirror.h"
 #include "profiles.h"
 #include "accel_tilt.h"          // wheel-acceleration model of the frame sensor's false tilt (log-only for now)
+#include "sh2_uart.h"            // frame sensor SH-2 link (BNO08x over UART, 3 Mbaud)
+#include "frame_fusion.h"        // dash-side gyro angle from the frame sensor (log-only for now)
 
 #define BOOT_BUTTON_PIN   0
 
@@ -45,10 +47,15 @@
 //   cable 4  DAC SDA           -> J8 pin 7  IO38   (odd-row 3-pin: 7/9/11)
 //   cable 5  DAC SCL           -> J8 pin 9  IO39
 //   cable 6  throttle sense    -> J8 pin 18 IO18   (ADC2_CH7, after the 10k/22k divider)
-//   cable 7  FarDriver TX      -> J8 pin 25 RXD    (IO44)
-//   cable 8  FarDriver RX      -> J8 pin 27 TXD    (IO43)
+//   cable 7  FarDriver TX      -> J8 pin 27 RXD    (IO44)   (pin numbers per the Waveshare schematic)
+//   cable 8  FarDriver RX      -> J8 pin 25 TXD    (IO43)
 //   cable 9  relay enable      -> J8 pin 11 IO40
 //   spare (keyless unlock)     -> J8 pin 5  IO21
+// Frame sensor (BNO08x on the frame, own cable):
+//   sensor VCC / GND           -> J8 pin 31 3V3 / pin 29 GND   (the board has no regulator: 3.3 V only)
+//   sensor TX (its SDA pin)    -> J8 pin 13 IO41
+//   sensor RX (its SCL pin)    <- J8 pin 15 IO42   (SH-2 mode only; PS0 -> GND, PS1 -> 3.3 V)
+// Free header GPIOs left: IO17 (pin 16, analog-capable), IO47 (pin 21), IO48 (pin 23).
 // Pins 26/28 (IO7/IO8) are the board's own I2C (touch, IMU, RTC): never use them.
 // IO45/IO46 are boot-strapping pins: keep them free. Only IO1-20 can read analog.
 // Never plug in the camera: it shares IO17/18/21/38-48 with the header.
@@ -532,15 +539,35 @@ const char* zeroAngle() {
     if (!extSeen) return "NO FRAME SENSOR";
     return zeroExt();
 }
-// ---------------- Frame sensor: BNO085 in UART-RVC mode ----------------
-// A BNO085 bolted to the FRAME sends "UART-RVC" packets (115200 baud, 100/s) into GPIO41
-// (module DASH-B pin 4). Steering and the handlebar mount can't affect it. It is the ONLY angle
+// ---------------- Frame sensor: BNO085 / BNO080 on the FRAME ----------------
+// Bolted to the FRAME, so steering and the handlebar mount can't affect it. It is the ONLY angle
 // source: missing, not calibrated or quiet -> the angle is stale and the governor faults (idle).
-//   packet: AA AA | idx | yaw pitch roll (i16 LE, 0.01 deg) | ax ay az (i16 LE, mg) | MI | MR | rsv | sum(2..17)
-//   MI byte 15: a BNO085 always sends 0 (trusted); anything else is treated as untrusted.
+// Two link modes, picked by the sensor's PS0/PS1 pins at power-up. The dash finds out which by trying both:
+//  SH-2 over UART (PS0 low, PS1 high), 3 000 000 baud, sensor TX -> IO41, dash IO42 -> sensor RX:
+//    the dash asks for the game rotation vector (100/s), the raw gyro and the accelerometer (200/s each).
+//    The governor angle comes from the game rotation vector, turned into the same pitch/roll an RVC
+//    packet carries, so the governor sees exactly what it saw in RVC mode. The gyro + accelerometer
+//    feed the dash's own angle (frame_fusion.cpp): LOGGED ONLY until rides prove it.
+//  UART-RVC (PS0 high, PS1 low), 115200 baud, receive only: the old wiring, still understood.
+//    packet: AA AA | idx | yaw pitch roll (i16 LE, 0.01 deg) | ax ay az (i16 LE, mg) | MI | MR | rsv | sum(2..17)
+//    MI byte 15: a BNO085 always sends 0 (trusted); anything else is treated as untrusted.
+// The calibration remembers which mode it was made in: a calibration from the other mode is not trusted
+// (the two modes might not share axes), so switching modes means CALIBRATE again.
 #define FRAME_RX_PIN     41
-#define FRAME_BAUD       115200
-#define FRAME_STALE_MS   50                   // 5 missed packets -> angle not fresh
+#define FRAME_TX_PIN     42                   // J8 pin 15 -> sensor RX (its SCL pin); only used in SH-2 mode
+#define FRAME_RVC_BAUD   115200
+#define FRAME_STALE_MS   50                   // 5 missed angle packets -> angle not fresh
+#define FRAME_TRY_SH2_MS 2500                 // searching: time to wait for SH-2 data (sensor reset + setup)
+#define FRAME_TRY_RVC_MS 1000                 // searching: time to wait for RVC packets
+#define FRAME_LOST_MS    2000                 // locked, but no valid angle this long -> search again
+enum { FMODE_NONE = 0, FMODE_RVC = 1, FMODE_SH2 = 2 };
+static const char* fmodeName(uint8_t m) { return m == FMODE_SH2 ? "SH-2" : m == FMODE_RVC ? "RVC" : "none"; }
+static volatile uint8_t frameMode = FMODE_NONE;   // link mode in use (NONE while searching)
+static uint8_t frameTry = FMODE_NONE;             // what the UART is listening for right now
+static uint32_t frameTryMs = 0, frameLockMs = 0;
+static uint8_t extCalMode = FMODE_RVC;            // mode the stored calibration was made in (old ones: RVC)
+static volatile uint32_t extCalVer = 1;           // bumped whenever extG0 / extNAx change (dash gyro angle follows)
+static volatile bool extCalModePending = false;   // loop(): log + toast "calibration from the other mode"
 // Signed angle of 'cur' from 'lvl' about axis 'n'
 static float vecPitch(const float curIn[3], const float lvlIn[3], const float n[3]) {
     float cur[3] = {curIn[0], curIn[1], curIn[2]}, lvl[3] = {lvlIn[0], lvlIn[1], lvlIn[2]};
@@ -552,17 +579,16 @@ static float vecPitch(const float curIn[3], const float lvlIn[3], const float n[
     float cx[3]; crossProd(lvl, cur, cx);
     return dotProd(cx, n) < 0 ? -ang : ang;
 }
-static uint8_t frBuf[19], frLen = 0;
-static void frameHandle() {
-    static uint8_t lastIdx = 0, seqOk = 0; static bool haveIdx = false, haveAng = false;
-    static float prevP = 0, prevR = 0;
-    uint8_t idx = frBuf[2];
-    bool inSeq = haveIdx && (uint8_t)(lastIdx + 1) == idx;
-    lastIdx = idx; haveIdx = true;
-    if (!inSeq) { seqOk = 0; extSeqBreaks++; return; }          // after any break: need 2 in a row
-    if (seqOk < 255) seqOk++;
-    float p = (int16_t)(frBuf[5] | (frBuf[6] << 8)) * 0.01f;
-    float r = (int16_t)(frBuf[7] | (frBuf[8] << 8)) * 0.01f;
+static void frameLock(uint8_t mode) {
+    frameMode = mode; frameLockMs = millis();
+    eventLog(mode == FMODE_SH2 ? "FRAME SENSOR: link = SH-2 (3 Mbaud, gyro + accelerometer): governor angle from its game rotation vector, dash gyro angle logged"
+                               : "FRAME SENSOR: link = UART-RVC (115200, receive only): no gyro angle in this mode");
+    if (extCalibrated && extCalMode != mode) { extCalibrated = false; extCalModePending = true; }
+}
+// One angle sample from either mode (sensor pitch/roll, deg). Same checks and the same gravity vector
+// the governor has always used.
+static void frameAngle(float p, float r, bool trusted, uint8_t mode) {
+    static float prevP = 0, prevR = 0; static bool haveAng = false;
     if (haveAng && (fabsf(p - prevP) > 20.0f || fabsf(r - prevR) > 20.0f)) {   // >2000 deg/s: corrupt, not real
         extJumps++; prevP = p; prevR = r; return;
     }
@@ -573,27 +599,141 @@ static void frameHandle() {
     portENTER_CRITICAL(&extMux);
     for (int i = 0; i < 3; i++) { extGrav[i] = g[i]; extGravAvg[i] += 0.03f * (g[i] - extGravAvg[i]); }
     portEXIT_CRITICAL(&extMux);
-    extTrustedPkt = (frBuf[15] == 0);
+    extTrustedPkt = trusted;
     extLastMs = millis();
     if (!extSeen) {
         for (int i = 0; i < 3; i++) extGravAvg[i] = g[i];
         extSeen = true;
         eventLog("FRAME SENSOR: detected on GPIO41 -> it is now the governor's angle source");
     }
+    if (frameMode != mode) frameLock(mode);
     extPkts++;
 }
+// ---- UART-RVC ----
+static uint8_t frBuf[19], frLen = 0;
+static void frameHandle() {
+    static uint8_t lastIdx = 0; static bool haveIdx = false;
+    uint8_t idx = frBuf[2];
+    bool inSeq = haveIdx && (uint8_t)(lastIdx + 1) == idx;
+    lastIdx = idx; haveIdx = true;
+    if (!inSeq) { extSeqBreaks++; return; }                     // after any break: need 2 in a row
+    float p = (int16_t)(frBuf[5] | (frBuf[6] << 8)) * 0.01f;
+    float r = (int16_t)(frBuf[7] | (frBuf[8] << 8)) * 0.01f;
+    frameAngle(p, r, frBuf[15] == 0, FMODE_RVC);
+}
+static void rvcFeed(uint8_t b) {
+    if (frLen == 0) { if (b == 0xAA) frBuf[frLen++] = b; return; }
+    if (frLen == 1) { if (b == 0xAA) frBuf[frLen++] = b; else frLen = 0; return; }
+    frBuf[frLen++] = b;
+    if (frLen == 19) {
+        uint8_t sum = 0; for (int i = 2; i <= 17; i++) sum += frBuf[i];
+        if (sum == frBuf[18]) frameHandle(); else extBadSum++;
+        frLen = 0;
+    }
+}
+// ---- SH-2 ----
+#define SH2_GRV_US   10000                    // game rotation vector: 100/s (governor angle)
+#define SH2_IMU_US   5000                     // gyro + accelerometer: 200/s (dash gyro angle)
+static volatile bool sh2ResetSeen = false;
+static bool sh2Configured = false, sh2HaveSeq = false, sh2HaveGyroSeq = false, sh2Checked = false;
+static uint8_t sh2LastSeq = 0, sh2LastGyroSeq = 0;
+static uint32_t sh2GyroUs = SH2_IMU_US, sh2BadSeen = 0;
+static float sh2GyroMag = 0.0f;
+static uint32_t ffVer = 0; static bool ffCal = false;
+static void ffFollowCal() {                                     // keep the gyro angle on the current calibration
+    if (ffVer == extCalVer && ffCal == extCalibrated) return;
+    ffVer = extCalVer; ffCal = extCalibrated;
+    if (ffCal) ffSetFrame(extG0, extNAx);
+    else { const float z[3] = {0, 0, 0}; ffSetFrame(z, z); }    // no calibration -> no gyro angle
+}
+static void sh2OnReport(const Sh2Report& r) {
+    uint32_t now = millis();
+    if (r.id == SH2_R_GAME_RV) {
+        bool inSeq = sh2HaveSeq && (uint8_t)(sh2LastSeq + 1) == r.seq;
+        sh2LastSeq = r.seq; sh2HaveSeq = true;
+        if (!inSeq) { extSeqBreaks++; return; }                 // same rule as RVC: 2 in a row after any break
+        float p, rr; ffQuatToPitchRoll(r.v, p, rr);
+        frameAngle(p, rr, true, FMODE_SH2);
+    } else if (r.id == SH2_R_GYRO) {
+        uint8_t steps = sh2HaveGyroSeq ? (uint8_t)(r.seq - sh2LastGyroSeq) : 0;   // >1 = samples lost on the way
+        sh2LastGyroSeq = r.seq; sh2HaveGyroSeq = true;
+        ffFollowCal();
+        float dt = (steps >= 1 && steps <= 8) ? steps * sh2GyroUs * 1e-6f : 0.0f;
+        ffGyro(r.v[0], r.v[1], r.v[2], dt, now);
+        sh2GyroMag = sqrtf(r.v[0] * r.v[0] + r.v[1] * r.v[1] + r.v[2] * r.v[2]) * 57.29578f;
+    } else if (r.id == SH2_R_ACCEL) {
+        ffFollowCal();
+        ffAccel(r.v[0], r.v[1], r.v[2], accelTiltAccG(), fd.commsActive && fd.motorRPM <= 30, now);
+        // once, while parked: the accelerometer and the orientation must agree on "down", or the two
+        // halves of the SH-2 data don't share axes and the gyro angle can't be trusted
+        float am = sqrtf(r.v[0] * r.v[0] + r.v[1] * r.v[1] + r.v[2] * r.v[2]);
+        if (!sh2Checked && frameMode == FMODE_SH2 && now - frameLockMs > 2000 && sh2GyroMag < 2.0f && fabsf(am - 9.81f) < 0.3f) {
+            sh2Checked = true;
+            float g[3]; extSnapshot(g, nullptr); normalize(g);
+            float a[3] = { r.v[0] / am, r.v[1] / am, r.v[2] / am };
+            float off = acosf(constrain(dotProd(a, g), -1.0f, 1.0f)) * 180.0f / PI;
+            eventLog("FRAME SENSOR: SH-2 check: accelerometer vs orientation 'down' differ by %.1f deg -> %s", off,
+                     off < 3.0f ? "OK" : "MISMATCH (gyro angle will be wrong; governor angle unaffected)");
+        }
+    }
+}
+static void sh2OnReset() { sh2ResetSeen = true; }
+static void sh2OnProduct(uint32_t part, uint8_t maj, uint8_t min, uint16_t patch, uint32_t build) {
+    eventLog("FRAME SENSOR: SH-2 chip part %u, firmware %u.%u.%u build %u", (unsigned)part, maj, min, patch, (unsigned)build);
+}
+static void sh2OnFeature(uint8_t id, uint32_t us) {
+    if (id == SH2_R_GYRO && us >= 1000 && us <= 20000) sh2GyroUs = us;   // integrate with the rate it really runs at
+    eventLog("FRAME SENSOR: SH-2 report 0x%02X running every %u us", id, (unsigned)us);
+}
+static void sh2Send(const uint8_t* f, size_t n) {               // the sensor wants ~100 us between received bytes
+    for (size_t i = 0; i < n; i++) { Serial2.write(f[i]); delayMicroseconds(100); }
+}
+static void sh2Configure() {
+    uint8_t f[SH2_FRAME_MAX]; size_t n;
+    n = sh2MakeSetFeature(f, sizeof(f), SH2_R_GAME_RV, SH2_GRV_US); sh2Send(f, n);
+    n = sh2MakeSetFeature(f, sizeof(f), SH2_R_GYRO, SH2_IMU_US);    sh2Send(f, n);
+    n = sh2MakeSetFeature(f, sizeof(f), SH2_R_ACCEL, SH2_IMU_US);   sh2Send(f, n);
+    n = sh2MakeProductIdRequest(f, sizeof(f));                      sh2Send(f, n);
+    sh2Configured = true;
+}
+static void frameStartTry(uint8_t m) {
+    frameTry = m; frameTryMs = millis(); frLen = 0;
+    Serial2.updateBaudRate(m == FMODE_SH2 ? SH2_BAUD : FRAME_RVC_BAUD);
+    while (Serial2.available()) Serial2.read();
+    if (m == FMODE_SH2) {
+        Sh2Handlers h = {}; h.report = sh2OnReport; h.resetDone = sh2OnReset; h.productId = sh2OnProduct; h.feature = sh2OnFeature;
+        sh2Begin(h); sh2BadSeen = 0;
+        sh2Configured = false; sh2HaveSeq = false; sh2HaveGyroSeq = false; sh2ResetSeen = false;
+        uint8_t f[SH2_FRAME_MAX]; size_t n = sh2MakeReset(f, sizeof(f)); sh2Send(f, n);   // fresh start; it answers "reset complete"
+    }
+}
 static void frameRxPoll() {
-    while (Serial2.available()) {
+    uint32_t now = millis();
+    if (frameTry == FMODE_NONE) frameStartTry(FMODE_SH2);
+    int budget = 2048;                                           // never stay here forever on a babbling line
+    while (budget-- > 0 && Serial2.available()) {
         uint8_t b = Serial2.read();
         extBytes++;
-        if (frLen == 0) { if (b == 0xAA) frBuf[frLen++] = b; continue; }
-        if (frLen == 1) { if (b == 0xAA) frBuf[frLen++] = b; else frLen = 0; continue; }
-        frBuf[frLen++] = b;
-        if (frLen == 19) {
-            uint8_t sum = 0; for (int i = 2; i <= 17; i++) sum += frBuf[i];
-            if (sum == frBuf[18]) frameHandle(); else extBadSum++;
-            frLen = 0;
+        if (frameTry == FMODE_SH2) sh2Feed(b); else rvcFeed(b);
+    }
+    if (frameTry == FMODE_SH2) {
+        if (sh2ResetSeen) {
+            sh2ResetSeen = false;
+            if (frameMode == FMODE_SH2) eventLog("FRAME SENSOR: sensor restarted by itself -> setup sent again");
+            sh2Configure();
+        } else if (!sh2Configured && now - frameTryMs > 300) {
+            sh2Configure();                                      // no reset reply (yet): ask anyway
         }
+        uint32_t bad = sh2Stats().badFrames + sh2Stats().overflows;
+        if (bad != sh2BadSeen) { extBadSum += bad - sh2BadSeen; sh2BadSeen = bad; }
+    }
+    if (frameMode == FMODE_NONE) {
+        if (now - frameTryMs > (frameTry == FMODE_SH2 ? FRAME_TRY_SH2_MS : FRAME_TRY_RVC_MS))
+            frameStartTry(frameTry == FMODE_SH2 ? FMODE_RVC : FMODE_SH2);
+    } else if (now - extLastMs > FRAME_LOST_MS) {
+        eventLog("FRAME SENSOR: no valid %s data for %u ms -> searching again (SH-2, then RVC)", fmodeName(frameMode), (unsigned)(now - extLastMs));
+        frameMode = FMODE_NONE; sh2Checked = false;
+        frameStartTry(FMODE_SH2);
     }
 }
 // Called by imuTask every 3 ms: publish the frame-sensor angle and its freshness.
@@ -621,12 +761,19 @@ static void publishAngle() {
 }
 float relPitchNow() { return pitchAngle; }
 float pitchCorrNow() { return pitchAngle - accelTiltDeg(); }   // frame angle minus the modelled acceleration tilt (LOGGED ONLY: the governor still uses relPitchNow)
+float pitchGyroNow() { return frameMode == FMODE_SH2 ? ffPitch(millis()) : NAN; }   // dash gyro angle, SH-2 only (LOGGED ONLY)
 bool angleFresh() { return extSeen && millis() - imuBeatMs < IMU_STALE_MS; }   // tests refuse to start without it
 // ---- frame link readout (setup screen + USB serial): what is actually arriving on GPIO41 ----
 static uint32_t fBytesPS = 0, fPktsPS = 0, fBadPS = 0;
 static void frameLinkTick() {                             // called from loop(): per-second rates
     static uint32_t t0 = 0, b0 = 0, p0 = 0, e0 = 0;
     uint32_t now = millis();
+    if (extCalModePending) {
+        extCalModePending = false;
+        eventLog("FRAME SENSOR: link is now %s but the saved calibration was made in %s mode -> calibration INVALID, run CALIBRATE",
+                 fmodeName(frameMode), fmodeName(extCalMode));
+        toastMessage = "FRAME SENSOR MODE CHANGED: CALIBRATE"; showSaveToast = true; toastTimer = now;
+    }
     if (extMovedPending) {
         extMovedPending = false;
         eventLog("FRAME SENSOR: angle >30 deg while parked at power-up -> sensor moved since calibration; calibration INVALID");
@@ -636,21 +783,23 @@ static void frameLinkTick() {                             // called from loop():
     uint32_t b = extBytes, pk = extPkts, e = extBadSum + extJumps;
     fBytesPS = b - b0; fPktsPS = pk - p0; fBadPS = e - e0;
     b0 = b; p0 = pk; e0 = e; t0 = now;
-    Serial.printf("[frame] pin41: %u bytes/s, %u good packets/s, %u bad/s, sensor pitch %+.1f roll %+.1f, %s\n",
+    Serial.printf("[frame] %s%s: %u bytes/s, %u good packets/s, %u bad/s, sensor pitch %+.1f roll %+.1f, governor %+.1f, gyro angle %+.1f, %s\n",
+                  fmodeName(frameMode), frameMode == FMODE_NONE ? (frameTry == FMODE_SH2 ? " (trying SH-2)" : " (trying RVC)") : "",
                   (unsigned)fBytesPS, (unsigned)fPktsPS, (unsigned)fBadPS, (float)extRawP, (float)extRawR,
-                  extSeen ? (extTrustedPkt ? "trusted" : "NOT trusted") : "no frame sensor yet");
+                  pitchAngle, pitchGyroNow(), extSeen ? (extTrustedPkt ? "trusted" : "NOT trusted") : "no frame sensor yet");
 }
 // Text + colour for the setup screen strip: state of the angle source and of the pin-41 link
 int frameLinkText(char* buf, int n) {                    // returns 0 ok (green), 1 warn (yellow), 2 bad (red)
     if (!extSeen) {
         if (fBytesPS == 0) { snprintf(buf, n, "ANGLE: NO FRAME SENSOR  |  PIN 41: NO DATA"); return 2; }
-        snprintf(buf, n, "PIN 41: %u BYTES/S BUT UNREADABLE (CHECK PS0)", (unsigned)fBytesPS); return 2;
+        snprintf(buf, n, "PIN 41: %u BYTES/S BUT UNREADABLE (CHECK PS0/PS1)", (unsigned)fBytesPS); return 2;
     }
     if (millis() - extLastMs > 1000) { snprintf(buf, n, "FRAME SENSOR: NO SIGNAL  |  %u BYTES/S", (unsigned)fBytesPS); return 2; }
     char bad[16] = "";
     if (fBadPS) snprintf(bad, sizeof(bad), " BAD %u", (unsigned)fBadPS);
-    if (!extCalibrated) { snprintf(buf, n, "FRAME: NOT CALIBRATED | %u/S%s | P%+.0f R%+.0f", (unsigned)fPktsPS, bad, (float)extRawP, (float)extRawR); return 1; }
-    snprintf(buf, n, "FRAME: READY | %u/S%s | P%+.0f R%+.0f", (unsigned)fPktsPS, bad, (float)extRawP, (float)extRawR);
+    const char* md = frameMode == FMODE_SH2 ? "SH2" : "RVC";
+    if (!extCalibrated) { snprintf(buf, n, "FRAME %s: NOT CALIBRATED | %u/S%s | P%+.0f R%+.0f", md, (unsigned)fPktsPS, bad, (float)extRawP, (float)extRawR); return 1; }
+    snprintf(buf, n, "FRAME %s: READY | %u/S%s | P%+.0f R%+.0f", md, (unsigned)fPktsPS, bad, (float)extRawP, (float)extRawR);
     return (fPktsPS >= 80 && !fBadPS) ? 0 : 1;
 }
 // For the setup screen: 0 no frame sensor, 2 frame not calibrated, 3 frame ready, 4 frame no signal
@@ -678,6 +827,7 @@ static const char* calibrateStepExt() {
         }
         float ax[3]; crossProd(calG0, v, ax); normalize(ax);
         for (int i = 0; i < 3; i++) { extNAx[i] = ax[i]; extG0[i] = calG0[i]; extG0cal[i] = calG0[i]; }
+        extCalMode = frameMode; extCalVer++;
         extCalibrated = true; calStep = 0;
         eventLog("FRAME SENSOR: calibrated (lift %.1f deg)", tilt);
         calDoneAt = millis();
@@ -688,8 +838,8 @@ static const char* calibrateStepExt() {
 }
 // ---- frame-sensor calibration persistence: settings memory (NVS) + SD-card backup ----
 // The save used to be unchecked: if NVS was full or refused, the calibration silently vanished at power-off.
-struct ExtCalFile { uint32_t magic; float g0[3], nax[3], g0c[3]; uint32_t sum; };
-#define EXTCAL_MAGIC 0x4C414346u      // "FCAL"
+struct ExtCalFile { uint32_t magic; float g0[3], nax[3], g0c[3]; uint32_t mode, sum; };
+#define EXTCAL_MAGIC 0x32414346u      // "FCA2" (v2 adds the link mode; v1 files are ignored, NVS still has the calibration)
 #define EXTCAL_PATH  "/frame_cal.bin"
 static uint32_t extCalSum(const ExtCalFile& f) { const uint8_t* b = (const uint8_t*)&f; uint32_t s = 0; for (size_t i = 0; i < offsetof(ExtCalFile, sum); i++) s = s * 31 + b[i]; return s; }
 static void logNvsStats(const char* tag) {
@@ -702,14 +852,15 @@ static bool extCalSave() {
     size_t a = prefs.putBytes("xg0", extG0, sizeof(extG0));
     size_t b = prefs.putBytes("xnax", extNAx, sizeof(extNAx));
     size_t c = prefs.putBytes("xg0c", extG0cal, sizeof(extG0cal));
+    size_t e = prefs.putUChar("xmode", extCalMode);
     size_t d = prefs.putBool("xcal", true);
     prefs.end();
-    bool nvsOk = a == sizeof(extG0) && b == sizeof(extNAx) && c == sizeof(extG0cal) && d == 1;
+    bool nvsOk = a == sizeof(extG0) && b == sizeof(extNAx) && c == sizeof(extG0cal) && d == 1 && e == 1;
     // read it straight back: trust nothing that wasn't verified
     if (nvsOk) {
         float t0[3], t1[3];
         prefs.begin("gov", true);
-        nvsOk = prefs.getBool("xcal", false) && prefs.getBytes("xg0", t0, sizeof(t0)) == sizeof(t0) && prefs.getBytes("xnax", t1, sizeof(t1)) == sizeof(t1)
+        nvsOk = prefs.getBool("xcal", false) && prefs.getUChar("xmode", 0) == extCalMode && prefs.getBytes("xg0", t0, sizeof(t0)) == sizeof(t0) && prefs.getBytes("xnax", t1, sizeof(t1)) == sizeof(t1)
                 && !memcmp(t0, extG0, sizeof(t0)) && !memcmp(t1, extNAx, sizeof(t1));
         prefs.end();
     }
@@ -718,6 +869,7 @@ static bool extCalSave() {
     if (ls.sdOk) {
         ExtCalFile f; f.magic = EXTCAL_MAGIC;
         memcpy(f.g0, extG0, sizeof(f.g0)); memcpy(f.nax, extNAx, sizeof(f.nax)); memcpy(f.g0c, extG0cal, sizeof(f.g0c));
+        f.mode = extCalMode;
         f.sum = extCalSum(f);
         File fl = SD_MMC.open(EXTCAL_PATH, FILE_WRITE);
         if (fl) { sdOk = fl.write((const uint8_t*)&f, sizeof(f)) == sizeof(f); fl.close(); }
@@ -734,6 +886,8 @@ static bool extCalLoadSd() {
     ExtCalFile f; bool ok = fl.read((uint8_t*)&f, sizeof(f)) == sizeof(f); fl.close();
     if (!ok || f.magic != EXTCAL_MAGIC || f.sum != extCalSum(f)) return false;
     memcpy(extG0, f.g0, sizeof(extG0)); memcpy(extNAx, f.nax, sizeof(extNAx)); memcpy(extG0cal, f.g0c, sizeof(extG0cal));
+    extCalMode = (f.mode == FMODE_SH2) ? FMODE_SH2 : FMODE_RVC;
+    extCalVer++;
     return true;
 }
 static const char* zeroExt() {
@@ -746,6 +900,7 @@ static const char* zeroExt() {
     else if (tiltFromCal > 10.0f) { static char m[40]; snprintf(m, sizeof(m), "NOT LEVEL (%.0f DEG) - NOT ZEROED", tiltFromCal); msg = m; }
     else {
         for (int i = 0; i < 3; i++) extG0[i] = v[i];
+        extCalVer++;
         extCalSave();
     }
     eventLog("ZERO (frame sensor): %s (%.1f deg from calibrated level)", msg, tiltFromCal);
@@ -759,6 +914,8 @@ static void imuTask(void*) {
         if (imuReady) qmi.getAccelerometer(acc.x, acc.y, acc.z);   // screen flip only, never the angle
         frameRxPoll();                                    // frame sensor packets (GPIO41)
         publishAngle();                                   // the governor's angle + freshness
+        static bool stackLogged = false;                  // once, a minute in: how close the stack came to full
+        if (!stackLogged && millis() > 60000) { stackLogged = true; eventLog("IMU TASK: %u bytes of stack never used (of 5120)", (unsigned)uxTaskGetStackHighWaterMark(nullptr)); }
         vTaskDelayUntil(&last, pdMS_TO_TICKS(IMU_PERIOD_MS));
     }
 }
@@ -1783,8 +1940,10 @@ static AngPh angPh[AP_N];
 static const char* const ANG_PH_NAME[AP_N] = { "GENTLE", "COAST", "BRISK", "BRAKING" };
 static uint8_t angPhase = ANG_GENTLE; static bool angActive = false;
 static uint32_t angT0 = 0, angBrakeSeenMs = 0, angRestN = 0; static float angRestSum = 0;
+static uint32_t angRestGN = 0; static float angRestGSum = 0;      // same, for the dash gyro angle (SH-2 only)
 static uint16_t angLowRpm = 0;
 static double angSxx = 0, angSxy = 0, angSxyC = 0, angSyy = 0, angSyyC = 0; static uint32_t angSn = 0;   // whole-test regression
+static double angGxx = 0, angGxy = 0, angGyy = 0; static uint32_t angGn = 0;                                // ... of the gyro angle
 uint16_t angleTargetRpm() {                       // ANG_MPH real -> motor rpm; 0 = wheel settings missing or implausible
     float k = fdMphPerRpm();
     if (!(k > 0.0f)) return 0;
@@ -1792,6 +1951,7 @@ uint16_t angleTargetRpm() {                       // ANG_MPH real -> motor rpm; 
     return (rpm >= GND_MIN_TARGET_RPM && rpm <= GND_MAX_TARGET_RPM) ? (uint16_t)lroundf(rpm) : 0;
 }
 static float angRest() { return angRestN ? angRestSum / angRestN : 0.0f; }
+static float angRestG() { return angRestGN ? angRestGSum / angRestGN : 0.0f; }
 static void angBegin(uint8_t k, uint32_t now, uint16_t rpm) {
     AngPh& p = angPh[k]; memset(&p, 0, sizeof(p));
     p.t0 = p.t1 = now; p.r0 = p.r1 = rpm; p.aMax = -1e9f; p.aMin = 1e9f;
@@ -1801,6 +1961,8 @@ static void angSample(uint8_t k, uint32_t now, uint16_t rpm) {
     if (isfinite(a)) {
         float m = accelTiltDeg(), y = a - angRest(), yc = y - m;
         angSxx += m * m; angSxy += y * m; angSxyC += yc * m; angSyy += y * y; angSyyC += yc * yc; angSn++;
+        float gz = pitchGyroNow();
+        if (isfinite(gz) && angRestGN) { float yg = gz - angRestG(); angGxx += m * m; angGxy += yg * m; angGyy += yg * yg; angGn++; }
     }
     if (isfinite(a)) { p.n++; p.aSum += a; if (a > p.aMax) p.aMax = a; if (a < p.aMin) p.aMin = a; p.iSum += fd.lineAmps; if (fd.lineAmps > p.iMax) p.iMax = fd.lineAmps; }
     p.t1 = now; p.r1 = rpm;
@@ -1911,8 +2073,9 @@ void standAutoStart(uint8_t ground) {
     standBeatMs = millis();
     standTestPct = ground ? GND_MAX_PCT : standSelPct;
     auTargetRpm = ground == 3 ? angleTargetRpm() : ground ? standSelGndRpmGet() : STAND_PRESETS[standPresetIdx].standRpm;
-    angActive = false; angPhase = ANG_GENTLE; angRestN = 0; angRestSum = 0; memset(angPh, 0, sizeof(angPh));
+    angActive = false; angPhase = ANG_GENTLE; angRestN = 0; angRestSum = 0; angRestGN = 0; angRestGSum = 0; memset(angPh, 0, sizeof(angPh));
     angSxx = angSxy = angSxyC = angSyy = angSyyC = 0; angSn = 0;
+    angGxx = angGxy = angGyy = 0; angGn = 0;
     angLowRpm = auTargetRpm ? (uint16_t)lroundf(auTargetRpm * (ANG_LOW_MPH / ANG_MPH)) : 0;
     auRefRpm = ground ? AUTO_REF_RPM_GND : AUTO_REF_RPM_STAND;
     auArmSince = 0;
@@ -2017,15 +2180,20 @@ static void angleTick(uint32_t now, uint16_t rpm, bool brk) {
         float rmsRaw = angSn ? sqrtf(angSyy / angSn) : 0.0f, rmsCor = angSn ? sqrtf(angSyyC / angSn) : 0.0f;
         const char* verdict = modelRms < ANG_MIN_MODEL_DEG ? "NOT ENOUGH ACCELERATION TO JUDGE"
                             : gRaw >= ANG_TILT_GAIN ? "ACCELERATION SHOWS AS TILT" : "ANGLE OK";
-        eventLog("ANGLE TEST: acceleration model %.1f deg rms | raw angle: gain %.2f, %.1f deg rms from rest | corrected: gain %.2f, %.1f deg rms",
-                 modelRms, gRaw, rmsRaw, gCor, rmsCor);
+        bool haveG = angGn > angSn / 2 && angGn > 20;                   // the gyro angle ran through most of the test
+        float gGyr = haveG && angGxx > 0 ? angGxy / angGxx : 0.0f, rmsGyr = haveG ? sqrtf(angGyy / angGn) : 0.0f;
+        char gyrTxt[64] = " | gyro angle: n/a (sensor not in SH-2 mode)";
+        if (haveG) snprintf(gyrTxt, sizeof(gyrTxt), " | gyro angle: gain %.2f, %.1f deg rms", gGyr, rmsGyr);
+        eventLog("ANGLE TEST: acceleration model %.1f deg rms | raw angle: gain %.2f, %.1f deg rms from rest | corrected: gain %.2f, %.1f deg rms%s",
+                 modelRms, gRaw, rmsRaw, gCor, rmsCor, gyrTxt);
         char brk2[40] = "";
         if (angBrakeSeenMs) snprintf(brk2, sizeof(brk2), ", brake +%.2f s", (angBrakeSeenMs - angT0) / 1000.0f);
         else strcpy(brk2, ", BRAKE NEVER SEEN");
         eventLog("ANGLE TEST RESULT: rest %+.1f | GENTLE peak %+.1f at %+.0f rpm/s | BRISK peak %+.1f at %+.0f rpm/s | BRAKING min %+.1f at %+.0f rpm/s%s%s -> %s",
                  rest, G.n ? G.aMax : 0.0f, angRate(AP_GENTLE), B.n ? B.aMax : 0.0f, angRate(AP_BRISK), K.n ? K.aMin : 0.0f, angRate(AP_BRAKE),
                  brk2, stopped ? "" : ", NOT STOPPED (40 s)", verdict);
-        snprintf(auResult, sizeof(auResult), "ANGLE: TILT GAIN %.2f (CORRECTED %.2f), RMS %.1f -> %.1f DEG -> %s", gRaw, gCor, rmsRaw, rmsCor, verdict);
+        if (haveG) snprintf(auResult, sizeof(auResult), "ANGLE: TILT GAIN %.2f, GYRO %.2f, RMS %.1f -> %.1f DEG -> %s", gRaw, gGyr, rmsRaw, rmsGyr, verdict);
+        else snprintf(auResult, sizeof(auResult), "ANGLE: TILT GAIN %.2f (CORRECTED %.2f), RMS %.1f -> %.1f DEG -> %s", gRaw, gCor, rmsRaw, rmsCor, verdict);
         standCut = true; standTestPct = 0; auState = AU_IDLE; guardLatch = true;
         toast(auResult);
         break; }
@@ -2056,9 +2224,10 @@ void standAutoTick() {
     switch (auState) {
     case AU_GRIP:                                                    // WAIT: hands off + wheel stopped for 2 s -> spin
         standCut = true;
-        if (handsOff && !brk && rpm < AUTO_STOP_RPM && relayOn) { if (!auArmSince) { auArmSince = now; angRestN = 0; angRestSum = 0; } }
+        if (handsOff && !brk && rpm < AUTO_STOP_RPM && relayOn) { if (!auArmSince) { auArmSince = now; angRestN = 0; angRestSum = 0; angRestGN = 0; angRestGSum = 0; } }
         else auArmSince = 0;
-        if (auArmSince) { float a = relPitchNow(); if (isfinite(a)) { angRestSum += a; angRestN++; } }   // resting angle (ANGLE TEST baseline)
+        if (auArmSince) { float a = relPitchNow(); if (isfinite(a)) { angRestSum += a; angRestN++; }   // resting angle (ANGLE TEST baseline)
+                          float g = pitchGyroNow(); if (isfinite(g)) { angRestGSum += g; angRestGN++; } }
         if (auArmSince && now - auArmSince >= AUTO_ARM_MS) {
             auArmSince = 0; auRpmPrev = rpm; auRpmPrevMs = now; auRpmRate = 0; auCutWhy[0] = 0;
             auDrive = 0; auHoldI = 0; auHolding = false; auSteadySince = 0; auLastCtl = now; standDrivePct = 0;
@@ -2877,8 +3046,8 @@ void setup() {
     analogSetPinAttenuation(THROTTLE_IN_PIN, ADC_11db);   // 0 - ~3.1 V input range
     pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
     Serial1.begin(FARDRIVER_BAUD, SERIAL_8N1, FARDRIVER_RX_PIN, FARDRIVER_TX_PIN);
-    Serial2.setRxBufferSize(512);
-    Serial2.begin(FRAME_BAUD, SERIAL_8N1, FRAME_RX_PIN, -1);   // frame sensor (RX only)
+    Serial2.setRxBufferSize(512);                        // ~10 KB/s in SH-2 mode, read every 3 ms; the boot burst is ~300 bytes
+    Serial2.begin(SH2_BAUD, SERIAL_8N1, FRAME_RX_PIN, FRAME_TX_PIN);   // frame sensor; imuTask switches to 115200 for RVC
     gpio_pullup_en((gpio_num_t)FRAME_RX_PIN);            // idle-high when nothing is plugged in (keeps the UART mux)
     fdProtoBegin();
 
@@ -2921,6 +3090,8 @@ void setup() {
     bootCalG0n = prefs.getBytes("xg0", extG0, sizeof(extG0)) ; bootCalNaxN = prefs.getBytes("xnax", extNAx, sizeof(extNAx));
     if (!extCalibrated || prefs.getBytes("xg0c", extG0cal, sizeof(extG0cal)) != sizeof(extG0cal))
         for (int i = 0; i < 3; i++) extG0cal[i] = extG0[i];
+    extCalMode = prefs.getUChar("xmode", FMODE_RVC) == FMODE_SH2 ? FMODE_SH2 : FMODE_RVC;   // older calibrations: RVC
+    extCalVer++;
     prefs.end();
 
     prefs.begin("fd_cfg", true);
@@ -2953,9 +3124,11 @@ void setup() {
     logNvsStats("BOOT");
     fdParamsMigrate();       // one-time: ~170 parameter keys -> one record (frees the settings memory)
     if (extCalibrated) {
-        eventLog("FRAME SENSOR: calibration loaded from settings memory");
+        eventLog("FRAME SENSOR: calibration loaded from settings memory (made in %s mode)", fmodeName(extCalMode));
         LogStatus ls; logGetStatus(ls);
-        if (ls.sdOk && !SD_MMC.exists(EXTCAL_PATH)) extCalSave();     // make the SD backup once
+        bool sdCurrent = false;
+        if (ls.sdOk) { File fl = SD_MMC.open(EXTCAL_PATH, FILE_READ); if (fl) { sdCurrent = fl.size() == sizeof(ExtCalFile); fl.close(); } }
+        if (ls.sdOk && !sdCurrent) extCalSave();                         // make (or update the old-format) SD backup once
     } else if (extCalLoadSd()) {
         extCalibrated = true;
         eventLog("FRAME SENSOR: calibration NOT in settings memory (xcal=%d, %u/%u bytes) -> loaded from SD backup",
@@ -2981,7 +3154,7 @@ void setup() {
         imuReady = true;
     }
     // Frame-sensor task runs even if the dash IMU is missing: it is the governor's only angle source.
-    startTask(imuTask, "imu", 4096, 8, 0);               // fails -> govOffline (startTask)
+    startTask(imuTask, "imu", 5120, 8, 0);   // 5 KB: SH-2 parsing + eventLog lines on this stack               // fails -> govOffline (startTask)
     lastMicros = micros();
     bootStep(imuReady ? "dash imu ok (screen flip) -> run" : "dash imu FAIL (screen flip off) -> run");
 

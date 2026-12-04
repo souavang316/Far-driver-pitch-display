@@ -33,6 +33,7 @@ static uint8_t standPresetIdx = 1;
 #define standSelPct (STAND_PRESETS[standPresetIdx].pct)
 static float simPitch=0; static float relPitchNow(){ return simPitch; }   // frame-sensor angle (ANGLE TEST)
 static int beeps=0; static void auBeep(bool){ beeps++; }
+static float simGyro=NAN; static float pitchGyroNow(){ return simGyro; }   // dash gyro angle (SH-2 only; NAN = not available)
 #include "../../src/accel_tilt.cpp"   // wheel-acceleration tilt model (ANGLE TEST verdict)
 #include "auto.inc"
 // ---- plant ----
@@ -40,7 +41,7 @@ struct Plant { float start, gain, lag, drag0, drag1, regen, brakeDec; } P;
 static float rpmF=0, eff=0, prevCmd=0; static bool regenOn=false, brakeHeld=false, e2Stop=false; static uint32_t lastE2=0;
 static float maxDrive=0, maxRpm=0;
 // frame-sensor model for the ANGLE TEST: angle = artDegPerG x longitudinal acceleration (0 = a perfect sensor) + noise
-static float artDegPerG=0, artTau=3.5f, simArt=0, noiseDeg=0; static std::mt19937 nrng(5); static bool riderBrakes=false; static uint32_t brakeNowAt=0; static int liftStops=0;
+static bool gyroOn=false; static float artDegPerG=0, artTau=3.5f, simArt=0, noiseDeg=0; static std::mt19937 nrng(5); static bool riderBrakes=false; static uint32_t brakeNowAt=0; static int liftStops=0;
 static void step(){
   nowMs+=10; standBeatMs=standBeatMs; 
   float cmd = (standTestPct && !standCut) ? fminf(fmaxf(standDrivePct,0.f),(float)standTestPct) : -1.f;   // -1 = idle 0.60 V
@@ -55,6 +56,7 @@ static void step(){
   { float aG = (rpmF>0 ? acc : 0)*0.0062f*0.44704f/9.81f;                 // rpm/s -> mph/s -> m/s^2 -> g
     simArt += (artDegPerG*aG - simArt)*0.01f/(artTau+0.01f);           // ride 53: the false tilt builds up over ~3.5 s
     std::uniform_real_distribution<float> N(-1,1); simPitch = simArt + (noiseDeg>0 ? noiseDeg*N(nrng) : 0.f);
+    simGyro = gyroOn ? simPitch - simArt : NAN;                           // SH-2 gyro angle: true angle (+noise), no acceleration tilt
     if (standTestPct && standGroundRun && simPitch > 8.0f) { standTestPct=0; standCut=true; guardLatch=true; liftStops++; }   // throttle loop: front-lift stop (GND 8 deg)
     if (riderBrakes) { if (auGround==3 && auState==AU_SPIN && angPhase==ANG_BRAKE) { if(!brakeNowAt) brakeNowAt=nowMs; if(nowMs-brakeNowAt>=400) brakeHeld=true; }   // rider reacts in 0.4 s
                        else { brakeNowAt=0; if(!standAutoRunning()) brakeHeld=false; } } }
@@ -68,7 +70,7 @@ static int fails=0; static void check(bool c,const char* m){ if(!c){ printf("  F
 static void reset(std::mt19937& rng){ std::uniform_real_distribution<float> U(0,1);
   P.start=2+4*U(rng); P.gain=30+90*U(rng); P.lag=100+150*U(rng); P.drag0=20+30*U(rng); P.drag1=0.03f+0.05f*U(rng); P.regen=120+120*U(rng); P.brakeDec=600;
   rpmF=0; eff=0; prevCmd=-1; regenOn=false; brakeHeld=false; e2Stop=false; maxDrive=0; maxRpm=0; fd.commsActive=true; relayOn=true; standGripPos=0;
-  artDegPerG=0; artTau=3.5f; simArt=0; noiseDeg=0; riderBrakes=false; brakeNowAt=0; simPitch=0; }
+  artDegPerG=0; artTau=3.5f; simArt=0; noiseDeg=0; riderBrakes=false; brakeNowAt=0; simPitch=0; gyroOn=false; simGyro=NAN; }
 int main(){
   std::mt19937 rng(11); float tgt=standSelGndRpmGet();
   printf("G1. GND REGEN, 200 random bikes/controllers (start 2-6%%, push 30-120 rpm/s per %%, lag 0.1-0.25 s)\n");
@@ -133,6 +135,10 @@ int main(){
     check(fin && strstr(lastEvt,"-> ACCELERATION SHOWS AS TILT") && maxDrive<=35.01f,"A2 artifact verdict");
     check(angSxx>0 && angSxy/angSxx>0.7 && fabs(angSxyC/angSxx)<0.3,"A2 correction must remove the tilt (raw gain > 0.7, corrected < 0.3)"); }
   quiet=true;
+  printf("A2b. Same, sensor in SH-2 mode: the gyro angle is judged too and shows no tilt\n");
+  { fixedBike(); artDegPerG=57.3f; gyroOn=true; bool fin=runAngle(120000); printf("   %s\n   toast: %s\n",lastEvt,auResult);
+    check(fin && angGn>100 && angGxx>0 && fabs(angGxy/angGxx)<0.3 && strstr(auResult,"GYRO"),"A2b gyro angle gain < 0.3 and reported"); }
+
   printf("A3. Same bike, good sensor: verdict ANGLE OK\n");
   { fixedBike(); bool fin=runAngle(120000); printf("   %s\n",lastEvt); check(fin && strstr(lastEvt,"-> ANGLE OK"),"A3 good verdict");
     check(angSxx>0 && fabs(angSxy/angSxx)<0.3,"A3 clean sensor gain"); }
