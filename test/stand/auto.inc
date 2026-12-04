@@ -31,7 +31,13 @@ static float    auIMin = 0, auIMax = 0, auV0 = 0, auVMax = 0;
 static char     auSum[AUTO_RUNS][48];   // one summary per run (8)
 uint8_t standSelGet() { return standSelPct; }
 uint16_t standSelRpmGet() { return STAND_PRESETS[standPresetIdx].standRpm; }
-uint16_t standSelGndRpmGet() { return STAND_PRESETS[standPresetIdx].gndRpm; }
+uint8_t  standSelGndMphGet() { return STAND_PRESETS[standPresetIdx].gndMph; }
+uint16_t standSelGndRpmGet() {                     // real mph -> motor rpm; 0 = wheel settings missing or implausible
+    float k = fdMphPerRpm();
+    if (!(k > 0.0f)) return 0;
+    float rpm = STAND_PRESETS[standPresetIdx].gndMph / k;
+    return (rpm >= GND_MIN_TARGET_RPM && rpm <= GND_MAX_TARGET_RPM) ? (uint16_t)lroundf(rpm) : 0;
+}
 static uint32_t auRefMs = 0; static uint16_t auRefRpm = 0;
 static float auDrive = 0, auHoldI = 0; static bool auHolding = false; static uint32_t auSteadySince = 0, auLastCtl = 0;
 static uint16_t auTargetRpm = 0, auRpmPrev = 0; static uint32_t auRpmPrevMs = 0, auArmSince = 0; static float auRpmRate = 0; static char auCutWhy[40] = "";
@@ -141,10 +147,11 @@ void standAutoSoftStop(const char* why) {
 void standAutoStart(uint8_t ground) {
     if (BRAKE_OUT_PIN >= 0) { pinMode(BRAKE_OUT_PIN, OUTPUT); auBrakeOut(false); }
     auGround = ground;
+    standGroundRun = ground != 0;                             // set before standTestPct arms the run
     standCut = true;                                          // idle FIRST, then arm the power level
     standBeatMs = millis();
     standTestPct = ground ? GND_MAX_PCT : standSelPct;
-    auTargetRpm = ground ? STAND_PRESETS[standPresetIdx].gndRpm : STAND_PRESETS[standPresetIdx].standRpm;
+    auTargetRpm = ground ? standSelGndRpmGet() : STAND_PRESETS[standPresetIdx].standRpm;
     auRefRpm = ground ? AUTO_REF_RPM_GND : AUTO_REF_RPM_STAND;
     auArmSince = 0;
     standTestStartMs = millis();
@@ -153,7 +160,7 @@ void standAutoStart(uint8_t ground) {
     logStart(true);                                           // always capture a ride file for a test (no-op if already recording)
     if (ground) {
         eventLog("GROUND TEST: START %s, target %u rpm (~%.0f mph), max %u%% throttle (rider on, hands off the throttle)",
-                 ground == 2 ? "EASE (no regen)" : "REGEN (snap to idle)", auTargetRpm, auTargetRpm * 0.0139f, standTestPct);
+                 ground == 2 ? "EASE (no regen)" : "REGEN (snap to idle)", auTargetRpm, auTargetRpm * fdMphPerRpm(), standTestPct);
         toast(ground == 2 ? "GROUND EASE: HANDS OFF THROTTLE, HOLD BARS. DASH EASES OFF (NO REGEN). BRAKE = KILL"
                           : "GROUND REGEN: HANDS OFF THROTTLE, HOLD BARS. DASH SNAPS OFF (REGEN). BRAKE = KILL");
     } else {
@@ -218,8 +225,9 @@ void standAutoTick() {
             auDrive = fminf(fmaxf(auDrive, 0.0f), (float)standTestPct);
             standDrivePct = auDrive;
             if (rpm >= TST_MOVE_RPM && !auHolding) { auHolding = true; auStartPct = auDrive; eventLog("AUTO TEST: wheel started turning at %.1f%% throttle", auDrive); }
-            // ground: the bike is still accelerating and rpm arrives ~0.2 s late -> cut on the speed predicted 0.3 s ahead
-            float lead = auGround ? fmaxf(auRpmRate, 0.0f) * 0.3f : 0.0f;
+            // ground: rpm arrives a little late -> cut on the speed predicted 0.1 s ahead. (0.3 s cut 10-15% short:
+            // ride 44 runs cut at 854-900 rpm for a 1000 target, and the speed never rose after the cut.)
+            float lead = auGround ? fmaxf(auRpmRate, 0.0f) * 0.1f : 0.0f;
             if (rpm + lead >= auTargetRpm) { if (!auSteadySince) auSteadySince = now; }
         }
         bool steady = auSteadySince != 0;                                                // reading reached the target

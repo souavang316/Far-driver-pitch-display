@@ -54,8 +54,9 @@ g++ -std=gnu++17 -O2 -I../src -Ishim test.cpp -o /tmp/t
 **FarDriver data path.** The wire (UART 19200 on IO43/44) and BLE (`fd_ble.cpp`: service 0xFFE0, char 0xFFEC, a task-owned stream buffer) carry identical 16-byte frames (0xAA header, CRC16 tables in `fd_crc_tables.h`). Both feed one decoder in `fd_proto.cpp`, which fills a 256-word controller memory image (`fdMem`/`fdMemMs`). `fd_mirror.cpp` maps register bitfields onto the dash parameter table (`fd_params_table.h`, `fdParams[]`) as read-only data and also handles the SD backup.
 
 **Controller writes (`fd_write.cpp`).** This is the only code that writes to the controller. It is deliberately narrow:
-- An allow-list of 11 parameters and 10 register addresses. The only system command allowed is SAVE (reg 0xA0 = 0x0488).
+- An allow-list of 11 parameters and 11 register addresses (0x1A only through the REGEN button). The only system command allowed is SAVE (reg 0xA0 = 0x0488).
 - Regen (Brake Current 0x30, Max Brake Current 0x31): 0–30 A, at most 5 A change per save, and Brake never above Max Brake, checked when the plan is built and again at the second tap. When both change, they are written in an order that keeps Brake ≤ Max Brake throughout, and a failed sequence is undone in reverse order.
+- REGEN ON/OFF button (header of the REGEN tile on the parameters page, `fdRegenTap`): flips only bits 0-1 of reg 0x1A, the controller's regen mode (3 = throttle-release regen, 1 = off; confirmed by a FarDriver app change and a ride with no regen current). It remembers the previous mode (NVS namespace `regen`, key `mode`); ON restores it (3 if none). 0x1A is on the address allow-list for this button only, and the commit refuses any 0x1A job whose other bits differ. It uses the same two-tap, stopped/released, backup/confirm/SAVE/undo sequence. The SAVE button never commits a plan made by the REGEN button. The controller ignores Brake Current 0, so regen can't be turned off through the currents.
 - The rider must have touched a card by hand (`fdTouch`) and tapped READ first.
 - Current limits can change by at most ±25% per save, and at most 4 changes go out at once.
 - The rider confirms with two taps.
@@ -77,4 +78,5 @@ g++ -std=gnu++17 -O2 -I../src -Ishim test.cpp -o /tmp/t
 
 - The `PIN MAP` comment block and `#define`s near the top of [src/main.cpp](src/main.cpp) are what the firmware uses. [WIRING.txt](WIRING.txt) lists **different** GPIOs (for example DAC on IO40/41 and relay on IO18) and is probably stale. Check with the user before trusting either one for wiring changes.
 - Never use IO7/IO8 (board I2C for touch, IMU, RTC, and codec), IO45/IO46 (strapping pins), or the camera connector, which shares header GPIOs. Only IO1–20 can read analog.
+- Speed comes from the controller's own wheel settings (`fdMphPerRpm()`: tire 0xD2/0xD3, ratio 0xD4 ×1000). This bike is a Razor MX500 with a 2.50-10 tire and 65/9 sprockets (about 0.0062 mph per motor rpm). Ground-test presets are real mph (7/9/11), converted with that factor, and the test refuses to start if the target falls outside 300–3000 rpm.
 - If the picture is upside down, change `DISPLAY_ROTATION` to 3. Use the `TOUCH_*` defines for touch-axis fixes.

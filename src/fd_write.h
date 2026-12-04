@@ -8,6 +8,7 @@
 //   ph_max             -> reg 0x2D (A x4)       t_accel  -> 0x2F
 //   ebs_amp (Brake Current) -> reg 0x30 (A)    r_maxbrk (Max Brake Current) -> reg 0x31 (A)
 //     regen: 0..30 A, at most 5 A change per save, Brake never above Max Brake
+//   REGEN ON/OFF button only: reg 0x1A bits 0-1 = regen mode (3 = on throttle release, 1 = off)
 // Save = reg 0xA0 value 0x0488. Every other register / system command is refused in code.
 //
 // Sequence: SD backup -> write each register -> wait until the controller streams the new
@@ -36,5 +37,13 @@ void fdWriteCancelPlan();
 void fdWriteTick(bool stopped, bool throttleReleased);   // call every loop
 bool fdWriteBusy();
 void fdWriteReset();                      // forget plan + sequence (dash boot / test bench)
+
+// REGEN ON/OFF button: OFF = regen mode (reg 0x1A bits 0-1) -> 1, as the FarDriver app does; ON = back to the
+// mode from before OFF (3 = throttle-release regen if none is remembered). No other bit of 0x1A ever changes.
+// Same two-tap / stopped / released / backup / confirm / SAVE / undo sequence as SAVE. Returns the toast.
+const char* fdRegenTap(bool stopped, bool released);
+int  fdRegenState();                      // 1 = regen on, 0 = off (mode 1), -1 = no controller data
+void fdRegenSetRemembered(uint8_t mode);  // boot: the mode kept in NVS (0xFF = none)
+bool fdRegenTakeRemembered(uint8_t& mode);   // true once after OFF succeeded: store it in NVS
 const char* fdWriteStatus();              // last status line (for the toast)
 bool fdWriteTakeStatusChange();           // true once whenever the status line changes

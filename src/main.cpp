@@ -239,6 +239,7 @@ uint8_t       editPackSeries    = 13;
 float         editPackAh        = 30.0f;
 unsigned long tripResetArmUntil = 0;
 float lastThrottleV = 0, lastDacV = 0;     // ride log + wheelie page readout
+volatile float gripSteadyV = 0;            // grip, smallest of the last 3 valid readings: "throttle released" for controller writes
 float lastReqV = 0;                        // DAC volts the rider asked for, before the governor
 
 int16_t lastTouchX = -1;
@@ -1240,13 +1241,15 @@ static void dacSafeInit() {
 static void dacTask(void*);
 static void bbInit();
 #define STAND_FRONT_UP_DEG  5.0f     // test ends if the front comes up more than this
+#define GND_FRONT_UP_DEG    8.0f     // GROUND test: bike + rider squat 2-3 deg under power, and a slight slope adds more
+                                     // (ride 44: three 19 mph runs ended at 5 deg with the front still down)
 #define STAND_MAX_MS        600000UL // test ends after 10 minutes (8 runs incl. 4 dip runs fit)
 #define STAND_HANDS_OFF     0.10f    // test power only while the grip is RELEASED (below 10%); twisting it ends the test
 #define GRIP_MIN_VALID_V    0.30f    // grip readings below this are ADC glitches (hall rests ~0.76 V): ignored by the stand-test grip check
 #define STAND_HARD_MS       30000UL  // throttle-task backstop: absolute max continuous test power
 #define STAND_BEAT_MS       800UL    // ...and power only while the test sequencer is alive (beats every loop)
 extern volatile uint8_t standTestPct; extern volatile uint32_t standTestStartMs; extern volatile bool standTestOffMsg;
-extern volatile bool standCut; extern volatile float standGripPos; extern volatile float standDrivePct; extern volatile uint32_t standBeatMs;
+extern volatile bool standCut; extern volatile bool standGroundRun; extern volatile float standGripPos; extern volatile float standDrivePct; extern volatile uint32_t standBeatMs;
 volatile bool relayOn = false;                // last state written to the relay (true = controller gets the DAC)
 static inline void relaySet(bool on) { digitalWrite(RELAY_EN_PIN, on ? HIGH : LOW); relayOn = on; }
 static volatile uint32_t throttleBeatMs = 0;
@@ -1337,15 +1340,19 @@ volatile uint8_t standTestPct = 0;          // non-zero ONLY while a timed STAND
 // run the same and stops it from running away (25% reached ~6800 rpm / 96 mph indicated on the stand).
 // Test presets are now SPEEDS: the dash raises the throttle until the wheel reaches the target rpm,
 // HOLDS it there until it is steady, then cuts. pct is only the ceiling the loop may use.
-struct StandPreset { uint8_t pct; uint16_t standRpm, gndRpm; };
-static const StandPreset STAND_PRESETS[] = { { 20, 2000, 700 }, { 20, 3000, 1000 }, { 25, 4000, 1400 } };
-// GROUND: bike + rider need far more throttle than a wheel in the air. ~0.0139 mph per rpm on this bike
-// (3075 rpm = 42.6 mph): 700 rpm ~ 10 mph, 1000 ~ 14 mph, 1400 ~ 19 mph.
+struct StandPreset { uint8_t pct; uint16_t standRpm; uint8_t gndMph; };
+static const StandPreset STAND_PRESETS[] = { { 20, 2000, 7 }, { 20, 3000, 9 }, { 25, 4000, 11 } };
+// GROUND: targets are REAL mph, turned into motor rpm with the controller's own wheel settings (fdMphPerRpm).
+// (The old fixed 700/1000/1400 rpm used 0.0139 mph/rpm from a wrong tire/ratio in the controller: real
+// 2.50-10 tire + 65/9 sprockets is ~0.0062, so "10/14/19 mph" were really ~4/6/9 mph.)
+#define GND_MIN_TARGET_RPM  300
+#define GND_MAX_TARGET_RPM  3000  // a target outside 300..3000 rpm means the wheel settings are implausible: no ground test
 #define GND_MAX_PCT      35
 #define GND_RAMP_SLOW    2.5f     // %/s once rolling (the air-test 0.5 %/s would take far too long with weight)   // higher speeds: more readings, stronger regen, smaller % overshoot
 static uint8_t standPresetIdx = 1;          // picked with the PWR button (no power by itself); default 3000 rpm
 #define standSelPct (STAND_PRESETS[standPresetIdx].pct)
 volatile uint32_t standTestStartMs = 0;
+volatile bool standGroundRun = false;      // the armed run is a GROUND test (rider on): front-lift limit GND_FRONT_UP_DEG
 volatile bool standCut = true;             // true = output idle. ONLY the sequencer clears it, and only for the 3 s SPIN
 volatile uint32_t standBeatMs = 0;         // sequencer heartbeat: test power stops if loop() stalls
 volatile float standDrivePct = 0;          // test throttle %, set by the rpm-hold loop (0..standTestPct cap)
@@ -1574,7 +1581,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
     // BYPASS, leaving the screen, 3.2 s hard cap and the 4 min limit all end it too.
     if (standTestPct) {
         const char* why = nullptr;
-        if (!isfinite(relativePitch) || relativePitch > STAND_FRONT_UP_DEG) why = "front lifted";
+        if (!isfinite(relativePitch) || relativePitch > (standGroundRun ? GND_FRONT_UP_DEG : STAND_FRONT_UP_DEG)) why = "front lifted";
         else if (millis() - standTestStartMs > STAND_MAX_MS) why = "10 min limit";
         else if (throttleBypass) why = "bypass";
         // Grip check = the SMALLEST of the last 3 valid readings (30 ms). Rides 36-38: single noisy ADC
@@ -1759,6 +1766,12 @@ void readThrottleAndDriveDAC(float relativePitch) {
 
     finalOutputVoltage = fminf(finalOutputVoltage, DAC_MAX_OUT_V);
     lastThrottleV = throttleVoltage; lastDacV = finalOutputVoltage;   // ride log + wheelie page
+    {   // controller writes stop if the throttle opens. One noisy ADC sample above 1 V used to abort them
+        // (events: "ABORTED (THROTTLE OPENED)" with the grip at rest); a real twist still shows within ~30 ms.
+        static float h[3] = { 0, 0, 0 }; static uint8_t hi = 0;
+        if (throttleVoltage >= GRIP_MIN_VALID_V) { h[hi] = throttleVoltage; hi = (hi + 1) % 3; }
+        gripSteadyV = fminf(h[0], fminf(h[1], h[2]));
+    }
     popSample(relativePitch, govRateDps, lastReqV, finalOutputVoltage);  // 100 Hz pop recorder ring (PSRAM)
     uint16_t dacValue = (uint16_t)((finalOutputVoltage / DAC_SUPPLY_V) * 4095.0f);
     dacValue = constrain(dacValue, 0, 4095);
@@ -2026,7 +2039,13 @@ static float    auIMin = 0, auIMax = 0, auV0 = 0, auVMax = 0;
 static char     auSum[AUTO_RUNS][48];   // one summary per run (8)
 uint8_t standSelGet() { return standSelPct; }
 uint16_t standSelRpmGet() { return STAND_PRESETS[standPresetIdx].standRpm; }
-uint16_t standSelGndRpmGet() { return STAND_PRESETS[standPresetIdx].gndRpm; }
+uint8_t  standSelGndMphGet() { return STAND_PRESETS[standPresetIdx].gndMph; }
+uint16_t standSelGndRpmGet() {                     // real mph -> motor rpm; 0 = wheel settings missing or implausible
+    float k = fdMphPerRpm();
+    if (!(k > 0.0f)) return 0;
+    float rpm = STAND_PRESETS[standPresetIdx].gndMph / k;
+    return (rpm >= GND_MIN_TARGET_RPM && rpm <= GND_MAX_TARGET_RPM) ? (uint16_t)lroundf(rpm) : 0;
+}
 static uint32_t auRefMs = 0; static uint16_t auRefRpm = 0;
 static float auDrive = 0, auHoldI = 0; static bool auHolding = false; static uint32_t auSteadySince = 0, auLastCtl = 0;
 static uint16_t auTargetRpm = 0, auRpmPrev = 0; static uint32_t auRpmPrevMs = 0, auArmSince = 0; static float auRpmRate = 0; static char auCutWhy[40] = "";
@@ -2136,10 +2155,11 @@ void standAutoSoftStop(const char* why) {
 void standAutoStart(uint8_t ground) {
     if (BRAKE_OUT_PIN >= 0) { pinMode(BRAKE_OUT_PIN, OUTPUT); auBrakeOut(false); }
     auGround = ground;
+    standGroundRun = ground != 0;                             // set before standTestPct arms the run
     standCut = true;                                          // idle FIRST, then arm the power level
     standBeatMs = millis();
     standTestPct = ground ? GND_MAX_PCT : standSelPct;
-    auTargetRpm = ground ? STAND_PRESETS[standPresetIdx].gndRpm : STAND_PRESETS[standPresetIdx].standRpm;
+    auTargetRpm = ground ? standSelGndRpmGet() : STAND_PRESETS[standPresetIdx].standRpm;
     auRefRpm = ground ? AUTO_REF_RPM_GND : AUTO_REF_RPM_STAND;
     auArmSince = 0;
     standTestStartMs = millis();
@@ -2148,7 +2168,7 @@ void standAutoStart(uint8_t ground) {
     logStart(true);                                           // always capture a ride file for a test (no-op if already recording)
     if (ground) {
         eventLog("GROUND TEST: START %s, target %u rpm (~%.0f mph), max %u%% throttle (rider on, hands off the throttle)",
-                 ground == 2 ? "EASE (no regen)" : "REGEN (snap to idle)", auTargetRpm, auTargetRpm * 0.0139f, standTestPct);
+                 ground == 2 ? "EASE (no regen)" : "REGEN (snap to idle)", auTargetRpm, auTargetRpm * fdMphPerRpm(), standTestPct);
         toast(ground == 2 ? "GROUND EASE: HANDS OFF THROTTLE, HOLD BARS. DASH EASES OFF (NO REGEN). BRAKE = KILL"
                           : "GROUND REGEN: HANDS OFF THROTTLE, HOLD BARS. DASH SNAPS OFF (REGEN). BRAKE = KILL");
     } else {
@@ -2213,8 +2233,9 @@ void standAutoTick() {
             auDrive = fminf(fmaxf(auDrive, 0.0f), (float)standTestPct);
             standDrivePct = auDrive;
             if (rpm >= TST_MOVE_RPM && !auHolding) { auHolding = true; auStartPct = auDrive; eventLog("AUTO TEST: wheel started turning at %.1f%% throttle", auDrive); }
-            // ground: the bike is still accelerating and rpm arrives ~0.2 s late -> cut on the speed predicted 0.3 s ahead
-            float lead = auGround ? fmaxf(auRpmRate, 0.0f) * 0.3f : 0.0f;
+            // ground: rpm arrives a little late -> cut on the speed predicted 0.1 s ahead. (0.3 s cut 10-15% short:
+            // ride 44 runs cut at 854-900 rpm for a 1000 target, and the speed never rose after the cut.)
+            float lead = auGround ? fmaxf(auRpmRate, 0.0f) * 0.1f : 0.0f;
             if (rpm + lead >= auTargetRpm) { if (!auSteadySince) auSteadySince = now; }
         }
         bool steady = auSteadySince != 0;                                                // reading reached the target
@@ -2447,6 +2468,12 @@ static void handleTapInner(int16_t tx, int16_t ty) {
     }
 
     if (currentWindow == WIN_FD_SETTINGS) {
+        if (tx == 440 && ty == 40 && selectedFdCategory == CAT_REGEN) {  // REGEN ON / OFF (controller write: 2 taps, stopped, throttle released)
+            tapRequireLift = true;
+            if (standAutoRunning()) { toast("STOP THE TEST FIRST"); return; }
+            toast(fdRegenTap(fd.commsActive && fd.motorRPM == 0, gripSteadyV < 1.0f));
+            return;
+        }
         if (tx >= FDA_CARD) {                                       // a card: ly = action
             int i = tx - FDA_CARD; if (i < 0 || i >= FD_PARAM_COUNT) return;
             FarDriverParam& P = fdParams[i];
@@ -2500,7 +2527,7 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             return;
         }
         if (tx >= 520 && ty >= 65) {                                // SAVE (header) — logic in fd_write.cpp (tested on PC)
-            const char* t = fdSaveTap(fd.commsActive && fd.motorRPM == 0, lastThrottleV < 1.0f, saveAllFdParams);
+            const char* t = fdSaveTap(fd.commsActive && fd.motorRPM == 0, gripSteadyV < 1.0f, saveAllFdParams);
             if (t) toast(t);
             return;
         }
@@ -2538,6 +2565,8 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             if (throttleBypass || relPitchNow() > STAND_FRONT_UP_DEG) { toast("GROUND TEST: FRONT MUST BE DOWN, NO BYPASS"); return; }
             if (!fd.commsActive) { eventLog("GROUND TEST: refused - controller link off (no rpm)"); toast("NO CONTROLLER LINK: TURN ON CTRL BT (LINK SCREEN) FIRST"); return; }
             if (fd.motorRPM >= AUTO_STOP_RPM) { toast("GROUND TEST: COME TO A STOP FIRST"); return; }
+            if (!standSelGndRpmGet()) { eventLog("GROUND TEST: refused - no plausible wheel settings from the controller (%.4f mph/rpm)", fdMphPerRpm());
+                                        toast("GROUND TEST: NO WHEEL SIZE FROM CONTROLLER - CHECK TIRE / RATIO IN THE APP"); return; }
             standAutoStart(ty == 120 ? 1 : 2);
             return;
         }
@@ -2547,7 +2576,7 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             if (govMode != GOV_MODE_LIMIT) return;
             standPresetIdx = (standPresetIdx + 1) % (sizeof(STAND_PRESETS) / sizeof(STAND_PRESETS[0]));   // selects only - no power until a run
             { static char m[96]; const StandPreset& P = STAND_PRESETS[standPresetIdx];
-              snprintf(m, sizeof(m), "TEST SPEED: HOLD %u RPM (STAND) / %u RPM (GROUND), MAX %u%% THROTTLE", P.standRpm, P.gndRpm, P.pct); toast(m); }
+              snprintf(m, sizeof(m), "TEST SPEED: HOLD %u RPM (STAND) / %u MPH = %u RPM (GROUND), MAX %u%% THROTTLE", P.standRpm, P.gndMph, (unsigned)standSelGndRpmGet(), P.pct); toast(m); }
             return;
         }
         if (tx >= 240 && tx <= 260 && ty >= 10 && ty <= 70) {           // MODE / HOLD - / HOLD +
@@ -3067,6 +3096,8 @@ void setup() {
     fdIndexInit();
     fdMirrorInit();
     loadAllFdParams();
+    { Preferences pp; pp.begin("regen", true); uint8_t md = pp.getUChar("mode", 0xFF); pp.end();
+      fdRegenSetRemembered(md); }                             // regen mode from before the last REGEN OFF (ignored if none)
     dacSafeInit();            // re-check with the saved th_start value
 
     prefs.begin("phone", true);
@@ -3235,8 +3266,10 @@ void loop() {
     // redrew the tilting rider during a wheelie - exactly when the governor needed to be fastest.
 
     CRUMB(4); fdProtoTick();                             // real FarDriver frames (wire + Bluetooth)
-    fdWriteTick(fd.commsActive && fd.motorRPM == 0, lastThrottleV < 1.0f);   // guarded register writes (idle unless SAVE x2)
+    fdWriteTick(fd.commsActive && fd.motorRPM == 0, gripSteadyV < 1.0f);   // guarded register writes (idle unless SAVE x2)
     if (fdWriteTakeStatusChange()) toast(fdWriteStatus());
+    { uint8_t md; if (fdRegenTakeRemembered(md)) {                     // REGEN OFF succeeded: keep the old mode for REGEN ON
+        Preferences pp; pp.begin("regen", false); pp.putUChar("mode", md); pp.end(); } }
     if (standAutoRunning() && currentWindow != WIN_WHEELIE) standAutoStop("left the screen");
     if (standTestPct && !standAutoRunning()) { standCut = true; standTestPct = 0; guardLatch = true; }   // never armed without a run
     standAutoTick();

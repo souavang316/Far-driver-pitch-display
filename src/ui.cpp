@@ -648,6 +648,7 @@ struct FdCard {
 static struct {
     lv_obj_t* title;
     Btn       undo;
+    Btn       regen;                  // REGEN tile only: ON / OFF (in place of the title)
     Btn       tiles[CAT_COUNT + 2];
     lv_obj_t* tileCount[CAT_COUNT + 2];
     lv_obj_t* cards;                  // container (clips cards to the content area)
@@ -694,6 +695,8 @@ static void buildFdSettings() {
     FS.title = mkLabel(s, 112, 12, F_MD, C_WHITE, "PARAMETERS", 146);
     lv_label_set_long_mode(FS.title, LV_LABEL_LONG_DOT);
     FS.undo = btnZ(W_, s, 262, 4, 92, 34, C_BTN, C_YELLOW, C_YELLOW, F_SM, "UNDO", 460, 20);   // whole tile back to last SAVE
+    // REGEN tile: one button turns regen OFF (Brake + Max Brake 0 / 0) or back ON (2 taps, wheel stopped)
+    FS.regen = btnZ(W_, s, 112, 4, 144, 34, C_BTN, C_GRAY, C_GRAY, F_SM, "REGEN --", 440, 40);
     btnZ(W_, s, 360, 4, 114, 34, C_LIME, C_LIME, C_INK, F_MD, "SAVE", 576, 110);
 
     // ---- category tiles: 5 x 3 (13 categories + READ FROM CONTROLLER + BACKUP TO SD) ----
@@ -915,6 +918,12 @@ static void updateFdSettings() {
     int c = selectedFdCategory;
     bool grid = c < 0, curve = !grid && fdCatIsCurve(c), cards = !grid && !curve;
     setText(FS.title, grid ? "PARAMETERS" : FD_CAT_TITLES[c]);
+    {   bool rg = c == CAT_REGEN;
+        setHidden(FS.title, rg); setHidden(FS.regen.box, !rg);
+        if (rg) { int rs = fdRegenState();                         // what the CONTROLLER has now (0x30 / 0x31)
+            if (rs > 0)       styleBtn(FS.regen, C_BTN, C_LIME, C_LIME, "REGEN: ON");
+            else if (rs == 0) styleBtn(FS.regen, C_ORANGE, C_ORANGE, C_INK, "REGEN: OFF");
+            else              styleBtn(FS.regen, C_BTN, C_GRAY, C_GRAY, "REGEN --"); } }
     {
         int ed = grid ? 0 : fdCatEdits(c);
         setHidden(FS.undo.box, grid || ed == 0);
@@ -1056,7 +1065,7 @@ int angleSourceState();      // main.cpp: 0 dash basic, 1 dash 3D, 2 frame not c
 extern uint32_t calDoneAt;
 int calLive(float& tilt, float& lean);
 float relPitchNow();
-bool standAutoRunning(); uint8_t standAutoRun(); const char* standAutoPhase(); uint8_t standAutoGround(); uint8_t standSelGet(); uint16_t standSelRpmGet(); uint16_t standSelGndRpmGet();
+bool standAutoRunning(); uint8_t standAutoRun(); const char* standAutoPhase(); uint8_t standAutoGround(); uint8_t standSelGet(); uint16_t standSelRpmGet(); uint8_t standSelGndMphGet();
 extern volatile bool extSeen;
 extern bool extCalibrated;
 extern bool imuReady;
@@ -1914,7 +1923,7 @@ static void updateWheelie(float pitch, bool isZeroing) {
     {   char hb[10]; fmtAngle(hb, sizeof(hb), holdTargetDeg); setText(W.holdVal, hb); }
     setHidden(W.holdLbl, !hold); setHidden(W.holdVal, !hold); setHidden(W.hMinus.box, !hold); setHidden(W.hPlus.box, !hold);
     setHidden(W.test.box, hold || obs); setHidden(W.autoT.box, hold || obs); setHidden(W.gCoast.box, hold || obs); setHidden(W.gBrake.box, hold || obs);
-    {   static char tb[24]; snprintf(tb, sizeof(tb), "%u RPM\nGND %.0f MPH", (unsigned)standSelRpmGet(), standSelGndRpmGet() * 0.0139f);
+    {   static char tb[24]; snprintf(tb, sizeof(tb), "%u RPM\nGND %u MPH", (unsigned)standSelRpmGet(), (unsigned)standSelGndMphGet());
         styleBtn(W.test, C_BTN, C_YELLOW, C_YELLOW, tb);
         bool ar = standAutoRunning(); uint8_t gm = standAutoGround();
         bool st = ar && !gm;

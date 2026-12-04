@@ -60,6 +60,9 @@ bool imuReady=true; volatile uint32_t imuBeatMs=1000; bool dacOk=true; volatile 
 volatile bool guardLatch=false; volatile uint16_t dacIdleCodeCache=0, dacTargetCode=0; volatile uint32_t throttleBeatMs=0;
 #define THROTTLE_IN_PIN 18
 #define STAND_FRONT_UP_DEG 5.0f
+#define GND_FRONT_UP_DEG 8.0f
+volatile bool standGroundRun = false;
+volatile float gripSteadyV = 0;
 #define STAND_MAX_MS 240000UL
 #define STAND_HANDS_OFF 0.10f
 #define GRIP_MIN_VALID_V 0.30f

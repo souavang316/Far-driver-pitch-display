@@ -20,9 +20,12 @@ static void testLog(const char*,const char*){}
 static void toast(const char*){}
 static void logStart(bool){}
 #define STAND_HANDS_OFF 0.10f
-volatile uint8_t standTestPct=0; volatile uint32_t standTestStartMs=0; volatile bool standCut=true; volatile float standGripPos=0; volatile bool guardLatch=false; volatile bool relayOn=true; volatile float standDrivePct=0; volatile uint32_t standBeatMs=0; static uint32_t fdMemMs[256];
-struct StandPreset { uint8_t pct; uint16_t standRpm, gndRpm; };
-static const StandPreset STAND_PRESETS[] = { { 20, 2000, 700 }, { 20, 3000, 1000 }, { 25, 4000, 1400 } };
+volatile uint8_t standTestPct=0; volatile uint32_t standTestStartMs=0; volatile bool standCut=true; volatile bool standGroundRun=false; volatile float standGripPos=0; volatile bool guardLatch=false; volatile bool relayOn=true; volatile float standDrivePct=0; volatile uint32_t standBeatMs=0; static uint32_t fdMemMs[256];
+struct StandPreset { uint8_t pct; uint16_t standRpm; uint8_t gndMph; };
+static const StandPreset STAND_PRESETS[] = { { 20, 2000, 7 }, { 20, 3000, 9 }, { 25, 4000, 11 } };
+#define GND_MIN_TARGET_RPM 300
+#define GND_MAX_TARGET_RPM 3000
+static float fdMphPerRpm() { return 0.0062f; }   // real bike: 2.50-10 tire, 65/9 sprockets
 #define GND_MAX_PCT 35
 #define GND_RAMP_SLOW 2.5f
 static uint8_t standPresetIdx = 0;

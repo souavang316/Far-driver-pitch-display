@@ -39,3 +39,4 @@ void fdSendActive(const uint8_t* m, size_t n);                     // only the l
 bool     fdMemHas(uint8_t addr);       // has this word been received since power-on?
 uint16_t fdMemSeenCount();             // how many words have been received
 void     fdMemClear();
+float    fdMphPerRpm();            // controller's own wheel settings (tire + ratio): mph per motor rpm, 0 = not received yet

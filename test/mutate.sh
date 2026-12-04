@@ -47,3 +47,18 @@ open(p,'w').write(s)"
 run "M12 undo in forward order (Brake briefly above Max while undoing)" "$M
 r('int k = (revertUpTo < nJobs ? revertUpTo : nJobs) - 1 - cur;','int k = cur;')
 open(p,'w').write(s)"
+run "M13 SAVE button fires a plan made by the REGEN button" "$M
+r('if (nJobs && !regenPlan && armUntil','if (nJobs && armUntil')
+open(p,'w').write(s)"
+run "M14 REGEN ON accepts a bad remembered mode (1 = off, junk)" "$M
+r('regenMemMode = regenModeOk(mode) ? mode : 0xFF;','regenMemMode = mode;')
+r('md1 = regenModeOk(regenMemMode) ? regenMemMode : REGEN_MODE_DEFAULT_ON;','md1 = regenMemMode != 0xFF ? regenMemMode : REGEN_MODE_DEFAULT_ON;')
+open(p,'w').write(s)"
+run "M15 REGEN OFF remembered even when the write failed" "$M
+r('if (regenPlan && ok && (fdMem[REG_REGENMODE] & REGEN_MODE_MASK) == REGEN_MODE_OFF && regenModeOk(regenPendMode)) {','if (regenPlan) {')
+r('nJobs = 0; memset(planned, 0, sizeof(planned)); st = W_IDLE; regenPlan = false; regenPendMode = 0xFF;','nJobs = 0; memset(planned, 0, sizeof(planned)); st = W_IDLE; regenMemNew = regenPlan; regenPlan = false; regenPendMode = 0xFF;')
+open(p,'w').write(s)"
+run "M16 REGEN button rewrites the whole 0x1A word (other function bits lost)" "$M
+r('jobs[k].newW = (uint16_t)((w0 & ~REGEN_MODE_MASK) | md1);','jobs[k].newW = (uint16_t)(md1);')
+r('(!regenPlan || ((jobs[k].oldW ^ jobs[k].newW) & ~REGEN_MODE_MASK))','(0)')
+open(p,'w').write(s)"

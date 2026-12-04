@@ -92,6 +92,11 @@ static void fdSyncCard(int i, float v) {
     if (!editing) fdParams[i].val = v;
 }
 
+// mph per motor rpm from the controller's wheel settings (0xD2/0xD3 tire, 0xD4 ratio x1000); 0 = not received
+float fdMphPerRpm() {
+    if (!fdCfg.wheelSeen || !fdCfg.rateRatio) return 0;
+    return 0.00376991136f * (fdCfg.wheelRadius * 1270.0f + fdCfg.wheelWidth * fdCfg.wheelRatio) / fdCfg.rateRatio * 0.621371f;
+}
 static void fdDecode(uint8_t addr, const uint8_t* d) {
     switch (addr) {
     case 0xE2: {                                   // gear / direction / faults / speed
@@ -103,9 +108,8 @@ static void fdDecode(uint8_t addr, const uint8_t* d) {
         fdCfg.brake = d[3] & 0x80;
         lastRpm = u16(&d[6]);                      // MeasureSpeed (motor RPM)
         fd.motorRPM = lastRpm;
-        if (fdCfg.wheelSeen && fdCfg.rateRatio) {  // controller's own wheel config -> km/h
-            float kph = lastRpm * (0.00376991136f * (fdCfg.wheelRadius * 1270.0f + fdCfg.wheelWidth * fdCfg.wheelRatio) / fdCfg.rateRatio);
-            fd.vehicleSpeed = kph * 0.621371f;
+        if (fdMphPerRpm() > 0) {                   // controller's own wheel config
+            fd.vehicleSpeed = lastRpm * fdMphPerRpm();
         } else {
             fd.vehicleSpeed = lastRpm * 0.0092f;   // fallback (old constant)
         }

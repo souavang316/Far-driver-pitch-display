@@ -20,7 +20,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
     // BYPASS, leaving the screen, 3.2 s hard cap and the 4 min limit all end it too.
     if (standTestPct) {
         const char* why = nullptr;
-        if (!isfinite(relativePitch) || relativePitch > STAND_FRONT_UP_DEG) why = "front lifted";
+        if (!isfinite(relativePitch) || relativePitch > (standGroundRun ? GND_FRONT_UP_DEG : STAND_FRONT_UP_DEG)) why = "front lifted";
         else if (millis() - standTestStartMs > STAND_MAX_MS) why = "10 min limit";
         else if (throttleBypass) why = "bypass";
         // Grip check = the SMALLEST of the last 3 valid readings (30 ms). Rides 36-38: single noisy ADC
@@ -205,6 +205,12 @@ void readThrottleAndDriveDAC(float relativePitch) {
 
     finalOutputVoltage = fminf(finalOutputVoltage, DAC_MAX_OUT_V);
     lastThrottleV = throttleVoltage; lastDacV = finalOutputVoltage;   // ride log + wheelie page
+    {   // controller writes stop if the throttle opens. One noisy ADC sample above 1 V used to abort them
+        // (events: "ABORTED (THROTTLE OPENED)" with the grip at rest); a real twist still shows within ~30 ms.
+        static float h[3] = { 0, 0, 0 }; static uint8_t hi = 0;
+        if (throttleVoltage >= GRIP_MIN_VALID_V) { h[hi] = throttleVoltage; hi = (hi + 1) % 3; }
+        gripSteadyV = fminf(h[0], fminf(h[1], h[2]));
+    }
     popSample(relativePitch, govRateDps, lastReqV, finalOutputVoltage);  // 100 Hz pop recorder ring (PSRAM)
     uint16_t dacValue = (uint16_t)((finalOutputVoltage / DAC_SUPPLY_V) * 4095.0f);
     dacValue = constrain(dacValue, 0, 4095);

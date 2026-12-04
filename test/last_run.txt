@@ -36,6 +36,14 @@
 [BT] 34c regen: both raised, wheel moves after the first write -> undone in reverse, NO save
 [BT] 34d regen: both raised, wheel moves after BOTH were sent -> undone Brake first, then Max
 [BT] 35 regen: phone app lowers Max Brake between the taps (only Brake planned) -> refused
+[BT] 36 regen OFF: 0x1A 2A17 -> 2A15 after 2 taps (only bits 0-1), saved, survives power cycle, mode 3 remembered
+[BT] 37 regen ON: mode 1 -> back to the remembered 3, other bits untouched
+[BT] 38 regen ON with nothing remembered (or a bad value) -> mode 3; a remembered mode 2 comes back as 2
+[BT] 39 regen: wheel turning / throttle open / no 2nd tap / late 2nd tap / no link -> nothing sent
+[BT] 40 regen: the SAVE button never fires a REGEN plan (and REGEN never fires a SAVE plan)
+[BT] 41 regen OFF: wheel moves right after the write -> old word back, NO save, nothing remembered
+[BT] 42 regen: phone app changes another bit of 0x1A between the taps -> refused
+[BT] 43 Brake Current 0 is ignored by the controller -> not confirmed, 5 restored, NO save, value logged
 [BT] 25 only the reset-proof SAVE system command is ever sent
 [WIRE] 1 no READ, edit Acc, SAVE x2 -> refused (TAP READ FIRST)
 [WIRE] 2 READ, Acc 128->136, SAVE x2 -> exactly one write + save
@@ -75,7 +83,15 @@
 [WIRE] 34c regen: both raised, wheel moves after the first write -> undone in reverse, NO save
 [WIRE] 34d regen: both raised, wheel moves after BOTH were sent -> undone Brake first, then Max
 [WIRE] 35 regen: phone app lowers Max Brake between the taps (only Brake planned) -> refused
+[WIRE] 36 regen OFF: 0x1A 2A17 -> 2A15 after 2 taps (only bits 0-1), saved, survives power cycle, mode 3 remembered
+[WIRE] 37 regen ON: mode 1 -> back to the remembered 3, other bits untouched
+[WIRE] 38 regen ON with nothing remembered (or a bad value) -> mode 3; a remembered mode 2 comes back as 2
+[WIRE] 39 regen: wheel turning / throttle open / no 2nd tap / late 2nd tap / no link -> nothing sent
+[WIRE] 40 regen: the SAVE button never fires a REGEN plan (and REGEN never fires a SAVE plan)
+[WIRE] 41 regen OFF: wheel moves right after the write -> old word back, NO save, nothing remembered
+[WIRE] 42 regen: phone app changes another bit of 0x1A between the taps -> refused
+[WIRE] 43 Brake Current 0 is ignored by the controller -> not confirmed, 5 restored, NO save, value logged
 [WIRE] 25 only the reset-proof SAVE system command is ever sent
-fuzz: 3000 runs x 200 actions, 14920 commits, 32699 register writes, 5268 saves checked
+fuzz: 3000 runs x 200 actions, 14922 commits, 32740 register writes, 5252 saves checked
 
-887759 checks, 0 FAILED
+887965 checks, 0 FAILED

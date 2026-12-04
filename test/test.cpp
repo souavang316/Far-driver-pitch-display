@@ -61,6 +61,7 @@ struct WriteRec { uint8_t addr; uint16_t val; uint32_t t; };
 struct Ctrl {
     uint16_t ram[256], flash[256];
     bool useBle = true, dead = false, ignoreWrites = false, offByOne = false;
+    bool refuseZeroBrake = true;      // the real controller ignores Brake Current 0 (events.txt: never confirmed)
     int corruptEvery = 0;             // corrupt one stream byte every N frames (0 = never)
     int frame = 0; uint32_t nextMs = 0; int sent = 0;
     std::vector<WriteRec> writes; int saves = 0, badSys = 0, badFrames = 0, unknownCmd = 0;
@@ -70,7 +71,7 @@ struct Ctrl {
         // the rider's real values from events.txt (before the v17 bug)
         ram[0x08] = 0x5010; ram[0x19] = 0x008C; ram[0x26] = 0x0280; ram[0x27] = 0x03C0;
         ram[0x2B] = 0x0080; ram[0x2C] = 0x0300; ram[0x2D] = 0x0320; ram[0x2F] = 0x0080;
-        ram[0x14] = 15; ram[0x15] = 7000; ram[0x0B] = 0x0042; ram[0x1A] = 0x0005; ram[0x21] = 0x0021;
+        ram[0x14] = 15; ram[0x15] = 7000; ram[0x0B] = 0x0042; ram[0x1A] = 0x2A17; ram[0x21] = 0x0021;   // 0x1A: this bike, regen mode 3 (throttle release)
         ram[0x30] = 5; ram[0x31] = 10;                                  // regen: Brake 5 A, Max Brake 10 A (ride 38)
         memcpy(flash, ram, sizeof(ram));
     }
@@ -87,6 +88,7 @@ struct Ctrl {
                 uint16_t v = f[4] | (f[5] << 8);
                 writes.push_back({ f[2], v, g_ms });
                 if (f[2] == 0xA0) { if (v == 0x0488) { saves++; memcpy(flash, ram, sizeof(ram)); } else badSys++; }
+                else if (refuseZeroBrake && f[2] == 0x30 && v == 0) { /* ignored, like the real one */ }
                 else if (!ignoreWrites) { ram[f[2]] = offByOne ? v + 1 : v; if (ram[0x30] > ram[0x31]) regenBad++; }
             } else if (f[1] == 0x13) { /* open / keep-alive */ }
             else unknownCmd++;
@@ -138,6 +140,7 @@ static void tileUndo(int cat) { for (int i = 0; i < FD_PARAM_COUNT; i++) if (fdP
 static void profileDefaults() { for (int i = 0; i < FD_PARAM_COUNT; i++) fdSetVal(i, fdDefault[i]); }      // builtin profile load
 static void profileValues(std::map<std::string, float> kv) { for (auto& p : kv) fdSetVal(P(p.first.c_str()), p.second); }
 static std::string lastSaveToast;
+static std::string regenTap() { const char* t = fdRegenTap(fd.commsActive && S_stopped, S_released); std::string s = t ? t : ""; toasts.push_back(s); return s; }
 static std::string saveTap() { const char* t = fdSaveTap(fd.commsActive && S_stopped, S_released, dashSave); lastSaveToast = t ? t : "(dash save toast)"; toasts.push_back(lastSaveToast); return lastSaveToast; }
 
 // ---------------------------------------------------------------- checks
@@ -363,6 +366,63 @@ static void scenarios(bool ble) {
 
     printf("[%s] 35 regen: phone app lowers Max Brake between the taps (only Brake planned) -> refused\n", L);
     freshBoot(ble); READ(); keypad(iBrk, 10); saveTap(); C.ram[0x31] = 8; run(3000); { auto t = saveTap(); CHECK(has(t, "CONTROLLER CHANGED"), "toast='%s'", t.c_str()); } run(8000); noWritesAtAll("35");
+
+    // ---- REGEN ON/OFF button: regen mode = reg 0x1A bits 0-1 (3 = throttle-release regen, 1 = off)
+    uint8_t md = 0;
+    auto setMode = [&](uint16_t w) { C.ram[0x1A] = w; memcpy(C.flash, C.ram, sizeof(C.ram)); run(4000); };
+    printf("[%s] 36 regen OFF: 0x1A 2A17 -> 2A15 after 2 taps (only bits 0-1), saved, survives power cycle, mode 3 remembered\n", L);
+    freshBoot(ble); fdRegenSetRemembered(0xFF); fdRegenTakeRemembered(md); CHECK(fdRegenState() == 1, "state %d", fdRegenState());
+    { auto t = regenTap(); CHECK(has(t, "TAP REGEN AGAIN TO TURN REGEN OFF") && has(t, "3->1"), "toast='%s'", t.c_str()); }
+    run(3000); noWritesAtAll("36 first tap");
+    { auto t = regenTap(); CHECK(has(t, "WRITING 1"), "toast='%s'", t.c_str()); } run(12000); C.powerCycle(); run(4000);
+    CHECK(C.ram[0x1A] == 0x2A15 && C.saves == 1 && fdRegenState() == 0, "1A=%04X saves %d state %d", C.ram[0x1A], C.saves, fdRegenState());
+    CHECK(C.ram[0x30] == 5 && C.ram[0x31] == 10, "brake currents must not change: %u/%u", C.ram[0x30], C.ram[0x31]);
+    CHECK(fdRegenTakeRemembered(md) && md == 3, "remembered mode %u", md);
+    for (auto& w : C.writes) CHECK(w.addr == 0x1A || w.addr == 0xA0, "unexpected reg 0x%02X", w.addr);
+
+    printf("[%s] 37 regen ON: mode 1 -> back to the remembered 3, other bits untouched\n", L);
+    C.writes.clear(); C.saves = 0;
+    { auto t = regenTap(); CHECK(has(t, "TURN REGEN ON") && has(t, "1->3"), "toast='%s'", t.c_str()); } regenTap(); run(12000);
+    CHECK(C.ram[0x1A] == 0x2A17 && C.saves == 1 && fdRegenState() == 1, "1A=%04X saves %d", C.ram[0x1A], C.saves);
+    CHECK(!fdRegenTakeRemembered(md), "ON must not change the remembered mode");
+
+    printf("[%s] 38 regen ON with nothing remembered (or a bad value) -> mode 3; a remembered mode 2 comes back as 2\n", L);
+    freshBoot(ble); fdRegenSetRemembered(0xFF); setMode(0x2A15); regenTap(); regenTap(); run(12000);
+    CHECK(C.ram[0x1A] == 0x2A17, "1A=%04X", C.ram[0x1A]);
+    freshBoot(ble); fdRegenSetRemembered(1); setMode(0x2A15); regenTap(); regenTap(); run(12000);
+    CHECK(C.ram[0x1A] == 0x2A17, "remembered 1 (= off) is not an ON mode: 1A=%04X", C.ram[0x1A]);
+    freshBoot(ble); fdRegenSetRemembered(2); setMode(0x2A15); regenTap(); regenTap(); run(12000);
+    CHECK(C.ram[0x1A] == 0x2A16, "1A=%04X", C.ram[0x1A]);
+    freshBoot(ble); fdRegenSetRemembered(0xFF); setMode(0xFFFD); regenTap(); regenTap(); run(12000);
+    CHECK(C.ram[0x1A] == 0xFFFF, "other bits all set must survive: 1A=%04X", C.ram[0x1A]);
+
+    printf("[%s] 39 regen: wheel turning / throttle open / no 2nd tap / late 2nd tap / no link -> nothing sent\n", L);
+    freshBoot(ble); regenTap(); S_stopped = false; { auto t = regenTap(); CHECK(has(t, "STOP THE WHEEL"), "toast='%s'", t.c_str()); } S_stopped = true; run(8000); noWritesAtAll("39a");
+    freshBoot(ble); regenTap(); S_released = false; { auto t = regenTap(); CHECK(has(t, "RELEASE THE THROTTLE"), "toast='%s'", t.c_str()); } S_released = true; run(8000); noWritesAtAll("39b");
+    freshBoot(ble); regenTap(); run(10000); noWritesAtAll("39c");
+    freshBoot(ble); regenTap(); run(7000); { auto t = regenTap(); CHECK(has(t, "TAP REGEN AGAIN"), "late tap must re-ask: '%s'", t.c_str()); } run(8000); noWritesAtAll("39d");
+    freshBoot(ble); g_bleLinked = false; C.dead = true; run(3000); { auto t = regenTap(); CHECK(has(t, "NO CONTROLLER DATA"), "toast='%s'", t.c_str()); } noWritesAtAll("39e");
+
+    printf("[%s] 40 regen: the SAVE button never fires a REGEN plan (and REGEN never fires a SAVE plan)\n", L);
+    freshBoot(ble); regenTap(); saveTap(); run(8000); noWritesAtAll("40a");
+    freshBoot(ble); READ(); plus(iAcc); saveTap(); { auto t = regenTap(); CHECK(has(t, "TAP REGEN AGAIN"), "toast='%s'", t.c_str()); } run(8000); noWritesAtAll("40b");
+    freshBoot(ble); READ(); plus(iAcc); saveTap(); regenTap(); saveTap(); run(8000);
+    CHECK(C.ram[0x1A] == 0x2A17, "one regen tap + SAVE changed regen: 1A=%04X", C.ram[0x1A]);
+
+    printf("[%s] 41 regen OFF: wheel moves right after the write -> old word back, NO save, nothing remembered\n", L);
+    freshBoot(ble); fdRegenSetRemembered(0xFF); fdRegenTakeRemembered(md); regenTap(); regenTap();
+    for (int k = 0; k < 2000 && writesTo(0x1A) == 0; k++) run(5);
+    S_stopped = false; run(8000); S_stopped = true;
+    CHECK(C.saves == 0 && C.ram[0x1A] == 0x2A17, "saves %d 1A=%04X", C.saves, C.ram[0x1A]);
+    CHECK(!fdRegenTakeRemembered(md), "failed OFF must not remember anything");
+
+    printf("[%s] 42 regen: phone app changes another bit of 0x1A between the taps -> refused\n", L);
+    freshBoot(ble); regenTap(); C.ram[0x1A] = 0x2A1B; run(3000); { auto t = regenTap(); CHECK(has(t, "CONTROLLER CHANGED"), "toast='%s'", t.c_str()); } run(8000); noWritesAtAll("42");
+
+    printf("[%s] 43 Brake Current 0 is ignored by the controller -> not confirmed, 5 restored, NO save, value logged\n", L);
+    freshBoot(ble); READ(); keypad(iBrk, 0); saveTap(); saveTap(); run(12000);
+    CHECK(C.saves == 0 && C.ram[0x30] == 5, "saves %d 30=%u", C.saves, C.ram[0x30]);
+    { bool seen = false; for (auto& e : evlog) seen |= has(e, "wanted 0x0000, controller reports 0x0005"); CHECK(seen, "refused value not logged"); }
 
     printf("[%s] 25 only the reset-proof SAVE system command is ever sent\n", L);
     CHECK(C.badSys == 0 && C.unknownCmd == 0 && C.badFrames == 0, "badSys %d unknown %d badFrames %d", C.badSys, C.unknownCmd, C.badFrames);

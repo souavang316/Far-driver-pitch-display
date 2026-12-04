@@ -21,9 +21,12 @@ static void testLog(const char*,const char*){}
 static void toast(const char*){}
 static void logStart(bool){}
 #define STAND_HANDS_OFF 0.10f
-volatile uint8_t standTestPct=0; volatile uint32_t standTestStartMs=0; volatile bool standCut=true; volatile float standGripPos=0; volatile bool guardLatch=false; volatile bool relayOn=true; volatile float standDrivePct=0; volatile uint32_t standBeatMs=0;
-struct StandPreset { uint8_t pct; uint16_t standRpm, gndRpm; };
-static const StandPreset STAND_PRESETS[] = { { 20, 2000, 700 }, { 20, 3000, 1000 }, { 25, 4000, 1400 } };
+volatile uint8_t standTestPct=0; volatile uint32_t standTestStartMs=0; volatile bool standCut=true; volatile bool standGroundRun=false; volatile float standGripPos=0; volatile bool guardLatch=false; volatile bool relayOn=true; volatile float standDrivePct=0; volatile uint32_t standBeatMs=0;
+struct StandPreset { uint8_t pct; uint16_t standRpm; uint8_t gndMph; };
+static const StandPreset STAND_PRESETS[] = { { 20, 2000, 7 }, { 20, 3000, 9 }, { 25, 4000, 11 } };
+#define GND_MIN_TARGET_RPM 300
+#define GND_MAX_TARGET_RPM 3000
+static float fdMphPerRpm() { return 0.0062f; }   // real bike: 2.50-10 tire, 65/9 sprockets
 #define GND_MAX_PCT 35
 #define GND_RAMP_SLOW 2.5f
 static uint8_t standPresetIdx = 1;
@@ -46,7 +49,7 @@ static void step(){
   rpmF += acc*0.01f; if(rpmF<0) rpmF=0; if(rpmF>maxRpm) maxRpm=rpmF;
   fd.lineAmps = regenOn&&rpmF>50 ? -1.0f : eff*0.5f;
   fd.lastPacketTime=nowMs;
-  if (!e2Stop && nowMs-lastE2>=220){ lastE2=nowMs; fdMemMs[0xE2]=nowMs; fd.motorRPM=(uint16_t)rpmF; fd.vehicleSpeed=rpmF*0.0139f; fdCfg.brake=brakeHeld; }
+  if (!e2Stop && nowMs-lastE2>=220){ lastE2=nowMs; fdMemMs[0xE2]=nowMs; fd.motorRPM=(uint16_t)rpmF; fd.vehicleSpeed=rpmF*0.0062f; fdCfg.brake=brakeHeld; }
   standAutoTick();
 }
 static int fails=0; static void check(bool c,const char* m){ if(!c){ printf("  FAIL: %s  (last event: %s)\n",m,lastEvt); fails++; } }
@@ -54,7 +57,7 @@ static void reset(std::mt19937& rng){ std::uniform_real_distribution<float> U(0,
   P.start=2+4*U(rng); P.gain=30+90*U(rng); P.lag=100+150*U(rng); P.drag0=20+30*U(rng); P.drag1=0.03f+0.05f*U(rng); P.regen=120+120*U(rng); P.brakeDec=600;
   rpmF=0; eff=0; prevCmd=-1; regenOn=false; brakeHeld=false; e2Stop=false; maxDrive=0; maxRpm=0; fd.commsActive=true; relayOn=true; standGripPos=0; }
 int main(){
-  std::mt19937 rng(11); float tgt=STAND_PRESETS[standPresetIdx].gndRpm;
+  std::mt19937 rng(11); float tgt=standSelGndRpmGet();
   printf("G1. GND REGEN, 200 random bikes/controllers (start 2-6%%, push 30-120 rpm/s per %%, lag 0.1-0.25 s)\n");
   { int notDone=0, overs=0, capViol=0; float worstOver=0, longest=0;
     for(int k=0;k<200;k++){ reset(rng); standAutoStart(1); uint32_t t0=nowMs; while(standAutoRunning() && nowMs-t0<80000) step();

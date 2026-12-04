@@ -31,9 +31,13 @@ static const Allow ALLOW[] = {
     { "r_maxbrk", 0,     30,    0,     5, "MAX BRAKE A" },
 };
 #define ALLOW_N (sizeof(ALLOW) / sizeof(ALLOW[0]))
-static const uint8_t ALLOWED_ADDR[] = { 0x08, 0x19, 0x26, 0x27, 0x2B, 0x2C, 0x2D, 0x2F, 0x30, 0x31 };
+static const uint8_t ALLOWED_ADDR[] = { 0x08, 0x19, 0x1A, 0x26, 0x27, 0x2B, 0x2C, 0x2D, 0x2F, 0x30, 0x31 };   // 0x1A: REGEN button only
 #define REG_BRAKE    0x30
 #define REG_MAXBRAKE 0x31
+#define REG_REGENMODE 0x1A                 // regen mode, bits 0-1 only (REGEN ON/OFF button)
+#define REGEN_MODE_MASK 0x0003
+#define REGEN_MODE_OFF 1                   // what the FarDriver app writes for regen off
+#define REGEN_MODE_DEFAULT_ON 3            // throttle-release regen (this bike's setting before OFF)
 
 static const Allow* allowOf(int i) {
     if (i < 0 || i >= FD_PARAM_COUNT) return nullptr;
@@ -61,6 +65,7 @@ void fdUntouchAll()       { memset(touched, 0, sizeof(touched)); }
 bool fdTouched(int i)     { return i >= 0 && i < (int)sizeof(touched) && touched[i]; }
 static char planText[128] = "";            // "THR HIGH 4->4.05, ACC 128->136" (built from the FINAL plan)
 static float planFrom[260], planTo[260];   // controller value -> new value per planned card
+static bool regenPlan = false;             // the current plan came from the REGEN ON/OFF button (not the SAVE button)
 #define MAX_CARDS_PER_SAVE 4                // so the confirmation list always fits on screen
 
 static int jobFor(uint8_t addr) {
@@ -82,10 +87,20 @@ static bool regenPairOk(bool useNew) {
     return b <= m;
 }
 
+// both regen registers changing: order them so Brake is never above Max Brake between the two writes
+// (raising Brake past the old Max -> Max first; lowering Max below the old Brake -> Brake first)
+static void orderRegenJobs() {
+    int kB = jobFind(REG_BRAKE), kM = jobFind(REG_MAXBRAKE);
+    if (kB >= 0 && kM >= 0) {
+        bool maxFirst = jobs[kB].newW > jobs[kM].oldW;
+        if ((maxFirst && kB < kM) || (!maxFirst && kM < kB)) { Job t = jobs[kB]; jobs[kB] = jobs[kM]; jobs[kM] = t; }
+    }
+}
+
 static St stNow() { return st; }
 int fdWritePlan(char* msg, size_t msgLen) {
     if (stNow() != 0) { snprintf(msg, msgLen, "WRITE IN PROGRESS"); return 0; }   // never touch the plan mid-sequence
-    nJobs = 0; msg[0] = 0; planText[0] = 0;
+    nJobs = 0; msg[0] = 0; planText[0] = 0; regenPlan = false;
     memset(planned, 0, sizeof(planned));
     int skipped = 0; const char* why = "";
     for (int i = 0; i < FD_PARAM_COUNT; i++) {
@@ -137,14 +152,7 @@ int fdWritePlan(char* msg, size_t msgLen) {
             jobs[k] = jobs[--nJobs];
         } else k++;
     }
-    // both regen registers changing: order them so Brake is never above Max Brake between the two writes
-    // (raising Brake past the old Max -> Max first; lowering Max below the old Brake -> Brake first)
-    {   int kB = jobFind(REG_BRAKE), kM = jobFind(REG_MAXBRAKE);
-        if (kB >= 0 && kM >= 0) {
-            bool maxFirst = jobs[kB].newW > jobs[kM].oldW;
-            if ((maxFirst && kB < kM) || (!maxFirst && kM < kB)) { Job t = jobs[kB]; jobs[kB] = jobs[kM]; jobs[kM] = t; }
-        }
-    }
+    orderRegenJobs();
     // the list the rider confirms is built from exactly what is left
     int cards = 0;
     for (int i = 0; i < FD_PARAM_COUNT && i < (int)sizeof(planned); i++) cards += planned[i];
@@ -170,7 +178,7 @@ const char* fdSaveTap(bool stopped, bool released, void (*dashSave)()) {
     static uint32_t armUntil = 0;
     static char m[224];
     if (stNow() != 0) { snprintf(m, sizeof(m), "WRITE IN PROGRESS - WAIT"); return m; }   // no re-plan, no dash save mid-write
-    if (nJobs && armUntil && (int32_t)(millis() - armUntil) < 0) {
+    if (nJobs && !regenPlan && armUntil && (int32_t)(millis() - armUntil) < 0) {
         armUntil = 0;
         fdWriteCommit(stopped, released, m, sizeof(m));
         return m;
@@ -194,7 +202,53 @@ const char* fdSaveTap(bool stopped, bool released, void (*dashSave)()) {
 
 bool fdWritePlanned(int i) { return nJobs && i >= 0 && i < (int)sizeof(planned) && planned[i]; }
 const char* fdWritePlanText() { return planText; }
-void fdWriteCancelPlan() { if (stNow() != 0) return; nJobs = 0; memset(planned, 0, sizeof(planned)); planText[0] = 0; }
+void fdWriteCancelPlan() { if (stNow() != 0) return; nJobs = 0; memset(planned, 0, sizeof(planned)); planText[0] = 0; regenPlan = false; }
+
+// ---- REGEN ON/OFF button: the controller's regen mode, reg 0x1A bits 0-1 (the FarDriver app's follow / regen
+// mode). Confirmed on this bike: switching it off in the app changed 0x1A 2A17 -> 2A15 (mode 3 -> 1) and every
+// roll-off after that showed no regen current. Brake / Max Brake Current are NOT touched (the controller
+// refuses 0 there). Only those 2 bits ever change; every other bit of 0x1A must stay exactly as it is.
+// Runs the SAME sequence as SAVE: two taps, wheel stopped, throttle released, SD backup, write, wait for the
+// controller to stream it back, SAVE, and on any failure the old word goes back with no SAVE.
+static uint8_t regenMemMode = 0xFF, regenPendMode = 0xFF;   // mode before OFF (main.cpp: NVS); 0xFF = none
+static bool regenMemNew = false;
+static bool regenModeOk(uint8_t md) { return md == 0 || md == 2 || md == 3; }         // a regen-ON mode
+void fdRegenSetRemembered(uint8_t mode) { regenMemMode = regenModeOk(mode) ? mode : 0xFF; }   // nothing / bad value -> none
+bool fdRegenTakeRemembered(uint8_t& mode) { if (!regenMemNew) return false; regenMemNew = false; mode = regenMemMode; return true; }
+int fdRegenState() {
+    if (!fd.commsActive || !fdMemHas(REG_REGENMODE)) return -1;
+    return (fdMem[REG_REGENMODE] & REGEN_MODE_MASK) == REGEN_MODE_OFF ? 0 : 1;
+}
+const char* fdRegenTap(bool stopped, bool released) {
+    static uint32_t armUntil = 0;
+    static char m[160];
+    if (stNow() != 0) { snprintf(m, sizeof(m), "WRITE IN PROGRESS - WAIT"); return m; }
+    if (nJobs && regenPlan && armUntil && (int32_t)(millis() - armUntil) < 0) {     // 2nd tap: run it
+        armUntil = 0;
+        fdWriteCommit(stopped, released, m, sizeof(m));
+        return m;
+    }
+    armUntil = 0;
+    fdWriteCancelPlan();
+    int s = fdRegenState();
+    if (s < 0) { snprintf(m, sizeof(m), "NO CONTROLLER DATA - REGEN NOT CHANGED"); return m; }
+    uint16_t w0 = fdMem[REG_REGENMODE];
+    uint8_t md0 = w0 & REGEN_MODE_MASK, md1;
+    bool off = s == 1;
+    if (off) { md1 = REGEN_MODE_OFF; regenPendMode = md0; }
+    else md1 = regenModeOk(regenMemMode) ? regenMemMode : REGEN_MODE_DEFAULT_ON;
+    nJobs = 0; memset(planned, 0, sizeof(planned)); planText[0] = 0;
+    int k = jobFor(REG_REGENMODE);
+    jobs[k].newW = (uint16_t)((w0 & ~REGEN_MODE_MASK) | md1);
+    snprintf(jobs[k].what, sizeof(jobs[k].what), "regen %s: mode %u->%u", off ? "OFF" : "ON", md0, md1);
+    int iF = fdIdx("x_follow");
+    if (iF >= 0 && iF < (int)sizeof(planned)) { planned[iF] = true; planFrom[iF] = md0; planTo[iF] = md1; }
+    snprintf(planText, sizeof(planText), "REGEN %s (MODE %u->%u)", off ? "OFF" : "ON", md0, md1);
+    regenPlan = true;
+    armUntil = millis() + 6000; if (!armUntil) armUntil = 1;
+    snprintf(m, sizeof(m), "TAP REGEN AGAIN TO TURN REGEN %s (CONTROLLER MODE %u->%u)", off ? "OFF" : "ON", md0, md1);
+    return m;
+}
 
 // ------------------------------------------------------------------ sequence
 static int cur = 0;
@@ -204,7 +258,7 @@ static char status[64] = "";
 static bool statusNew = false;
 static int revertUpTo = 0;
 
-void fdWriteReset() { st = W_IDLE; nJobs = 0; cur = 0; memset(planned, 0, sizeof(planned)); planText[0] = 0; memset(touched, 0, sizeof(touched)); }
+void fdWriteReset() { st = W_IDLE; nJobs = 0; cur = 0; regenPlan = false; regenPendMode = 0xFF; memset(planned, 0, sizeof(planned)); planText[0] = 0; memset(touched, 0, sizeof(touched)); }
 static void setStatus(const char* s) { strncpy(status, s, sizeof(status) - 1); status[sizeof(status) - 1] = 0; statusNew = true; }
 bool fdWriteBusy() { return st != W_IDLE; }
 const char* fdWriteStatus() { return status; }
@@ -236,6 +290,8 @@ bool fdWriteCommit(bool stopped, bool released, char* msg, size_t msgLen) {
     if (!released)    { snprintf(msg, msgLen, "RELEASE THE THROTTLE FIRST"); return false; }
     // the plan must still match what the controller has now
     for (int k = 0; k < nJobs; k++) if (fdMem[jobs[k].addr] != jobs[k].oldW) { snprintf(msg, msgLen, "CONTROLLER CHANGED - SAVE AGAIN"); nJobs = 0; memset(planned, 0, sizeof(planned)); return false; }
+    for (int k = 0; k < nJobs; k++) if (jobs[k].addr == REG_REGENMODE && (!regenPlan || ((jobs[k].oldW ^ jobs[k].newW) & ~REGEN_MODE_MASK))) {
+        snprintf(msg, msgLen, "REGEN MODE WRITE REFUSED"); nJobs = 0; memset(planned, 0, sizeof(planned)); return false; }
     if (!regenPairOk(true)) { snprintf(msg, msgLen, "CONTROLLER CHANGED - SAVE AGAIN"); nJobs = 0; memset(planned, 0, sizeof(planned)); return false; }   // e.g. Max Brake lowered in the app
     char name[40];
     if (!fdBackupToSd(name, sizeof(name))) { snprintf(msg, msgLen, "SD BACKUP FAILED - NOT WRITING"); return false; }
@@ -398,7 +454,11 @@ void fdWriteTick(bool stopped, bool released) {
             else st = W_WRITE;
         } else if (now - tSent > 3000) {
             if (++tries < 2) { st = W_WRITE; }                    // one resend
-            else startRevert(cur + 1, "VALUE NOT CONFIRMED");
+            else {
+                eventLog("CTRL WRITE: reg 0x%02X wanted 0x%04X, controller reports 0x%04X (%s)", j.addr, j.newW, fdMem[j.addr],
+                         fdMemMs[j.addr] > tSent ? "fresh frame - the controller refused or changed the value" : "no fresh frame since the write");
+                startRevert(cur + 1, "VALUE NOT CONFIRMED");
+            }
         }
         break;
     }
@@ -415,8 +475,13 @@ void fdWriteTick(bool stopped, bool released) {
             eventLog("CTRL WRITE: SAVE sent, values after save %s", ok ? "confirmed" : "NOT re-confirmed (check in FarDriver app)");
             char m[64]; snprintf(m, sizeof(m), ok ? "CONTROLLER UPDATED (%d)" : "SAVED - CHECK VALUES IN APP", nJobs); setStatus(m);
             // the controller has these now: the cards are no longer "edited"
-            for (int i = 0; i < FD_PARAM_COUNT && i < (int)sizeof(planned); i++) { float c; if (planned[i] && fdCtrlValue(i, c)) fdBase[i] = c; }
-            nJobs = 0; memset(planned, 0, sizeof(planned)); fdUntouchAll(); st = W_IDLE;
+            for (int i = 0; i < FD_PARAM_COUNT && i < (int)sizeof(planned); i++) { float c; if (planned[i] && fdCtrlValue(i, c)) { fdBase[i] = c; if (regenPlan) fdParams[i].val = c; } }
+            if (regenPlan && ok && (fdMem[REG_REGENMODE] & REGEN_MODE_MASK) == REGEN_MODE_OFF && regenModeOk(regenPendMode)) {
+                regenMemMode = regenPendMode; regenMemNew = true;
+                eventLog("CTRL WRITE: regen OFF - remembered mode %u for REGEN ON", regenMemMode);
+            }
+            regenPendMode = 0xFF;
+            nJobs = 0; memset(planned, 0, sizeof(planned)); fdUntouchAll(); st = W_IDLE; regenPlan = false;
         }
         break;
     }
@@ -429,7 +494,7 @@ void fdWriteTick(bool stopped, bool released) {
             }
         } else {
             eventLog("CTRL WRITE: old values re-sent; power-cycle the controller to be sure nothing changed");
-            nJobs = 0; memset(planned, 0, sizeof(planned)); st = W_IDLE;
+            nJobs = 0; memset(planned, 0, sizeof(planned)); st = W_IDLE; regenPlan = false; regenPendMode = 0xFF;
         }
         break;
     default: st = W_IDLE; break;
