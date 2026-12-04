@@ -21,6 +21,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
     if (standTestPct) {
         const char* why = nullptr;
         if (!isfinite(relativePitch) || relativePitch > (standGroundRun ? GND_FRONT_UP_DEG : STAND_FRONT_UP_DEG)) why = "front lifted";
+        else if (millis() - imuBeatMs > IMU_STALE_MS) why = "frame sensor angle lost";
         else if (millis() - standTestStartMs > STAND_MAX_MS) why = "10 min limit";
         else if (throttleBypass) why = "bypass";
         // Grip check = the SMALLEST of the last 3 valid readings (30 ms). Rides 36-38: single noisy ADC
@@ -177,7 +178,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
     bool hiNow = (readVoltage >= THROTTLE_ADC_CEIL_V) || (throttleVoltage > THROTTLE_FAULT_HI_V);
     hiCount = hiNow ? (hiCount < 255 ? hiCount + 1 : 255) : 0;
     bool inFault  = hiCount >= 3;                                         // broken throttle ground, ADC saturated, etc.
-    bool imuFault = wheelieGovEnabled && (!imuReady || nowMs - imuBeatMs > IMU_STALE_MS || !isfinite(relativePitch));
+    bool imuFault = wheelieGovEnabled && (nowMs - imuBeatMs > IMU_STALE_MS || !isfinite(relativePitch));   // frame sensor only
     bool fresh    = dacOk && dacLastOkMs && (nowMs - dacLastOkMs < DAC_FRESH_MS);
     static bool lockout = true;
     static uint32_t restSince = 0;
@@ -191,7 +192,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
     else if (lockout && restSince && nowMs - restSince > 300) lockout = false;
     uint8_t shown = lockout ? (reason ? reason : 5) : 0;
     if (shown != lastReason) {
-        static const char* const why[] = { "OK: throttle live", "THROTTLE SIGNAL TOO HIGH / ADC SATURATED (wiring fault)", "ANGLE NOT TRUSTED (sensor fault/gap; park 1.5 s to re-settle)",
+        static const char* const why[] = { "OK: throttle live", "THROTTLE SIGNAL TOO HIGH / ADC SATURATED (wiring fault)", "ANGLE NOT TRUSTED (frame sensor missing, not calibrated or not sending)",
                                            "DAC NOT ANSWERING", "MAIN LOOP STALLED or STAND TEST ENDED", "waiting for throttle release" };
         if (shown == 1) eventLog("SAFETY: %s -> throttle held at idle (throttle %.2f V, ADC pin %.2f V)", why[1], throttleVoltage, readVoltage);
         else eventLog("SAFETY: %s%s", why[shown], (shown && shown != 5) ? " -> throttle held at idle" : "");

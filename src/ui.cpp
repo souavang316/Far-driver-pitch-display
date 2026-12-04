@@ -549,7 +549,7 @@ static struct {
     ArcGauge g;
     lv_obj_t *cutNear, *pitch, *stat, *tare, *setVal, *rider;
     lv_obj_t *thrLbl, *thrOut, *thrIn;
-    Btn gov, mode, hMinus, hPlus, test, autoT, gCoast, gBrake;
+    Btn gov, mode, hMinus, hPlus, test, autoT, gCoast, gBrake, gAngle;
     lv_obj_t *holdLbl, *holdVal;
 } W;
 extern float lastThrottleV, lastDacV, lastReqV;   // main.cpp throttle loop
@@ -605,6 +605,7 @@ static void buildWheelie() {
     // GROUND tests (left side, LIMIT mode only): one rolling run per tap, rider on the bike
     W.gCoast  = btnZ(W_, s, 6, 96, 96, 48, C_BTN, C_LIME, C_LIME, F_SM, "GND REGEN", 250, 120);
     W.gBrake  = btnZ(W_, s, 6, 152, 96, 48, C_BTN, C_RED, C_RED, F_SM, "GND EASE", 250, 140);
+    W.gAngle  = btnZ(W_, s, 6, 204, 96, 42, C_BTN, C_CYAN, C_CYAN, F_SM, "ANGLE TEST", 250, 160);
 }
 
 // ============================================================================
@@ -1059,16 +1060,15 @@ static void buildTempTune() {
 // ============================================================================
 // SCREEN: WHEELIE GOVERNOR SETUP (pitch tune)
 // ============================================================================
-static struct { lv_obj_t *modal, *title, *val, *live, *mode, *liveLbl, *lean, *guideBox, *guideT, *guideB; Btn gov, cal, flip, minus, plus, type, zero; } PT;
+static struct { lv_obj_t *modal, *title, *val, *live, *mode, *liveLbl, *lean, *guideBox, *guideT, *guideB; Btn gov, cal, minus, plus, type, zero; } PT;
 int frameLinkText(char* buf, int n);
-int angleSourceState();      // main.cpp: 0 dash basic, 1 dash 3D, 2 frame not calibrated, 3 frame ready, 4 frame no signal
+int angleSourceState();      // main.cpp: 0 no frame sensor, 2 frame not calibrated, 3 frame ready, 4 frame no signal
 extern uint32_t calDoneAt;
 int calLive(float& tilt, float& lean);
 float relPitchNow();
 bool standAutoRunning(); uint8_t standAutoRun(); const char* standAutoPhase(); uint8_t standAutoGround(); uint8_t standSelGet(); uint16_t standSelRpmGet(); uint8_t standSelGndMphGet();
 extern volatile bool extSeen;
 extern bool extCalibrated;
-extern bool imuReady;
 static void buildPitchTune() {
     const ActiveWindow W_ = WIN_PITCH_TUNE;
     lv_obj_t* s = scr[W_] = mkScreen();
@@ -1080,7 +1080,6 @@ static void buildPitchTune() {
     PT.type = btnZ(W_, s, 350, 70, 110, 58, C_BTN, C_YELLOW, C_YELLOW, F_MD, "TYPE", 361, 74);
     PT.cal  = btnZ(W_, s, 18, 140, 208, 58, C_BTN, C_ORANGE, C_ORANGE, F_MD, "CALIBRATE", 115, 130);
     PT.zero = btnZ(W_, s, 234, 140, 104, 58, C_BTN, C_LIME, C_LIME, F_MD, "ZERO", 265, 130);
-    PT.flip = btnZ(W_, s, 346, 140, 114, 58, C_BTN, C_CYAN, C_CYAN, F_MD, "FLIP", 566, 130);
     PT.liveLbl = mkLabel(s, 24, 214, F_MD, C_WHITE, "LIVE PITCH");
     PT.live = mkLabel(s, 24, 236, F_XL, C_WHITE, "");
     PT.lean = mkLabel(s, 24, 284, F_MD, C_GRAY, "");
@@ -1922,15 +1921,17 @@ static void updateWheelie(float pitch, bool isZeroing) {
     styleBtn(W.mode, hold ? C_CYAN : C_BTN, C_CYAN, hold ? C_INK : C_CYAN, hold ? "HOLD" : "LIMIT");
     {   char hb[10]; fmtAngle(hb, sizeof(hb), holdTargetDeg); setText(W.holdVal, hb); }
     setHidden(W.holdLbl, !hold); setHidden(W.holdVal, !hold); setHidden(W.hMinus.box, !hold); setHidden(W.hPlus.box, !hold);
-    setHidden(W.test.box, hold || obs); setHidden(W.autoT.box, hold || obs); setHidden(W.gCoast.box, hold || obs); setHidden(W.gBrake.box, hold || obs);
+    setHidden(W.test.box, hold || obs); setHidden(W.autoT.box, hold || obs); setHidden(W.gCoast.box, hold || obs); setHidden(W.gBrake.box, hold || obs); setHidden(W.gAngle.box, hold || obs);
     {   static char tb[24]; snprintf(tb, sizeof(tb), "%u RPM\nGND %u MPH", (unsigned)standSelRpmGet(), (unsigned)standSelGndMphGet());
         styleBtn(W.test, C_BTN, C_YELLOW, C_YELLOW, tb);
         bool ar = standAutoRunning(); uint8_t gm = standAutoGround();
         bool st = ar && !gm;
         styleBtn(W.autoT, st ? C_ORANGE : C_BTN, C_ORANGE, st ? C_INK : C_ORANGE, st ? "STOP" : "STAND x8");
         styleBtn(W.gCoast, gm == 1 ? C_LIME : C_BTN, C_LIME, gm == 1 ? C_INK : C_LIME, gm == 1 ? "STOP" : "GND REGEN");
-        styleBtn(W.gBrake, gm == 2 ? C_RED : C_BTN, C_RED, gm == 2 ? C_INK : C_RED, gm == 2 ? "STOP" : "GND EASE"); }
+        styleBtn(W.gBrake, gm == 2 ? C_RED : C_BTN, C_RED, gm == 2 ? C_INK : C_RED, gm == 2 ? "STOP" : "GND EASE");
+        styleBtn(W.gAngle, gm == 3 ? C_CYAN : C_BTN, C_CYAN, gm == 3 ? C_INK : C_CYAN, gm == 3 ? "STOP" : "ANGLE TEST"); }
     if (govOffline) { setText(W.stat, "GOV OFFLINE!"); setTextCol(W.stat, C_RED); }
+    else if (standAutoRunning() && standAutoGround() == 3) { setTextF(W.stat, "ANGLE %s", standAutoPhase()); setTextCol(W.stat, C_ORANGE); }
     else if (standAutoRunning() && standAutoGround()) { setTextF(W.stat, "GND %s %s", standAutoGround() == 2 ? "EASE" : "REGEN", standAutoPhase()); setTextCol(W.stat, C_ORANGE); }
     else if (standAutoRunning()) { setTextF(W.stat, "AUTO %u/8 %s", (unsigned)standAutoRun(), standAutoPhase()); setTextCol(W.stat, C_ORANGE); }
     else if (ceilingCut) { setText(W.stat, "CEILING!"); setTextCol(W.stat, C_RED); }
@@ -1990,7 +1991,7 @@ static void updatePitchTune() {
     setTextF(PT.val, "%.1f" DEG, editPitchCut);
     int src = angleSourceState();
     if (src < 0 || src > 4) src = 0;
-    bool calibrated = (src == 1 || src == 3);
+    bool calibrated = (src == 3);
     const char* calLabel = calStep == 0 ? (calibrated ? "RE-CALIBRATE" : "CALIBRATE")
                          : (calStep == 1 ? "1. LEVEL > TAP" : "2. WHEELIE > TAP");
     styleBtn(PT.cal, calStep ? C_YELLOW : C_BTN, C_ORANGE, calStep ? C_INK : C_ORANGE, calLabel);
@@ -2002,7 +2003,6 @@ static void updatePitchTune() {
     setHidden(PT.guideBox, !guide);
     setHidden(PT.gov.box, guide); setHidden(PT.minus.box, guide); setHidden(PT.val, guide);
     setHidden(PT.plus.box, guide); setHidden(PT.type.box, guide);
-    setHidden(PT.flip.box, src != 0 || calStep != 0);       // FLIP only means something on an uncalibrated dash sensor
     if (calStep == 1) {
         setText(PT.guideT, "STEP 1 OF 2: BIKE LEVEL"); setTextCol(PT.guideT, C_YELLOW);
         setText(PT.guideB, "Flat ground, bike upright, bars straight. Keep LEAN green, hold still, then tap 1. LEVEL.");
@@ -2018,7 +2018,7 @@ static void updatePitchTune() {
     // ---- live readouts ----
     {
         float tilt = 0, lean = 0;
-        int lm = imuReady ? calLive(tilt, lean) : 0;
+        int lm = calLive(tilt, lean);                    // frame sensor only (0 if none)
         if (calStep == 2) { setText(PT.liveLbl, "TILT"); setTextF(PT.live, "%.1f" DEG, tilt); }
         else if (calStep == 1) { setText(PT.liveLbl, "HOLD LEVEL"); setText(PT.live, "--"); }   // old calibration's numbers would mislead
         else { setText(PT.liveLbl, "LIVE PITCH"); setTextF(PT.live, "%+.1f" DEG, relPitchNow()); }
@@ -2036,9 +2036,6 @@ static void updatePitchTune() {
     {
         char lt[80];
         int lv = frameLinkText(lt, sizeof(lt));
-        if (!extSeen && pitchCalibrated && lv == 1) {        // no frame sensor: say the dash sensor is in charge
-            snprintf(lt, sizeof(lt), "ANGLE: DASH SENSOR (READY)  |  PIN 41: NO DATA");
-        }
         static const uint32_t col[] = { C_LIME, C_YELLOW, C_RED };
         setText(PT.mode, lt); setTextCol(PT.mode, col[lv < 0 || lv > 2 ? 1 : lv]);
     }

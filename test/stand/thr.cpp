@@ -193,6 +193,10 @@ int main(){
     printf("   loop() never cuts (stalled): power lasted %d ms, standCut now %d\n",onTicks*10,standCut); check(onTicks*10<=850 && standCut,"sequencer-stall backstop failed"); beatAlive=true;
     standTestPct=25; standDrivePct=25; standCut=false; tick(0.85f,6.0f,2); printf("   front lifts 6 deg: test %s, out %.2f V\n",standTestPct?"STILL ON":"off",outV()); check(standTestPct==0 && outV()<0.9f,"lift did not stop test");
     tick(0.85f,0,40); standTestPct=25; standDrivePct=25; standCut=false; standTestStartMs=nowMs; tick(0.85f,0,5); throttleBypass=true; tick(0.85f,0,2); check(standTestPct==0,"bypass did not stop test"); throttleBypass=false; tick(0.85f,0,40);
+    { wheelieGovEnabled=false; standTestPct=25; standDrivePct=25; standCut=false; standTestStartMs=nowMs; tick(0.85f,0,5);   // gov OFF: only the stand check can stop it
+      for(int k=0;k<15;k++){ nowMs+=10; standBeatMs=nowMs; dacLastOkMs=nowMs; simThrottleV=0.85f; readThrottleAndDriveDAC(0); }   // frame angle frozen 150 ms
+      printf("   frame-sensor angle stops updating: test %s, out %.2f V\n",standTestPct?"STILL ON":"off",outV()); check(standTestPct==0 && outV()<0.9f,"stale frame angle did not stop test");
+      wheelieGovEnabled=true; tick(0.85f,0,40); }
     standTestPct=0; standCut=true; tick(0.85f,0,40); wheelieGovEnabled=false; }
   printf("7. Random torture: 200k steps, output must never exceed the rider's own request\n");
   std::mt19937 r(7); std::uniform_real_distribution<float> U(0,1); int viol=0, stockSteps=0;

@@ -68,6 +68,63 @@ static bool auBrakeRun() { return auKind() == RK_BRAKE; }
 #define TST_REGEN_SEEN_A (-1.0f)  // battery current at or below this = regen is happening
 static float auStartPct = 0;   // throttle at which the wheel started turning (controller start point)
 static float auRampFrom = 0, auRegenPct = -1; static uint16_t auRegenRpm = 0; static uint32_t auRegenMs = 0;
+// ---- ANGLE TEST (ground mode 3): does acceleration show up as frame tilt? ----
+// Rider on, hands off the throttle, holding the bars. Same arming and safety stops as the ground tests.
+//  1 GENTLE: normal ground ramp to ANG_MPH, then eased off (no regen jolt), coast.
+//  2 BRISK : below ANG_LOW_MPH -> beep, 1 s, then a quick step to the GND_MAX_PCT cap, to the same speed.
+//  3 BRAKE : "BRAKE NOW" + beep at the target; the rider brakes to a stop (expected here, not an abort).
+// Per phase: peak / mean / min frame angle, wheel rpm/s, line current. Verdict: the angle rises with
+// acceleration AND dips under braking -> "ACCELERATION SHOWS AS TILT", else "ANGLE OK".
+#define ANG_MPH            9.0f
+#define ANG_LOW_MPH        3.0f
+#define ANG_READY_MS       1000UL   // beep -> brisk step
+#define ANG_BRISK_PPS      60.0f    // brisk step: start point -> cap in ~0.5 s
+#define ANG_BRISK_LEAD_S   0.3f     // brisk look-ahead: speed climbs fast at the cap, so cut earlier than the gentle 0.1 s
+#define ANG_COAST_MAX      30000UL  // gentle coast must get under ANG_LOW_MPH within this
+#define ANG_RISE_DEG       4.0f     // BRISK peak this far above the resting angle ...
+#define ANG_RISE_MORE_DEG  2.0f     // ... and this far above GENTLE's peak (more push = more "tilt")
+#define ANG_DIP_DEG        2.0f     // braking minimum this far below the resting angle
+enum { ANG_GENTLE, ANG_EASE, ANG_COAST, ANG_READY, ANG_BRISK, ANG_BRAKE };
+enum { AP_GENTLE, AP_COAST, AP_BRISK, AP_BRAKE, AP_N };
+struct AngPh { uint32_t n, t0, t1; float aSum, aMax, aMin, iSum, iMax; uint16_t r0, r1; };
+static AngPh angPh[AP_N];
+static const char* const ANG_PH_NAME[AP_N] = { "GENTLE", "COAST", "BRISK", "BRAKING" };
+static uint8_t angPhase = ANG_GENTLE; static bool angActive = false;
+static uint32_t angT0 = 0, angBrakeSeenMs = 0, angRestN = 0; static float angRestSum = 0;
+static uint16_t angLowRpm = 0;
+uint16_t angleTargetRpm() {                       // ANG_MPH real -> motor rpm; 0 = wheel settings missing or implausible
+    float k = fdMphPerRpm();
+    if (!(k > 0.0f)) return 0;
+    float rpm = ANG_MPH / k;
+    return (rpm >= GND_MIN_TARGET_RPM && rpm <= GND_MAX_TARGET_RPM) ? (uint16_t)lroundf(rpm) : 0;
+}
+static void angBegin(uint8_t k, uint32_t now, uint16_t rpm) {
+    AngPh& p = angPh[k]; memset(&p, 0, sizeof(p));
+    p.t0 = p.t1 = now; p.r0 = p.r1 = rpm; p.aMax = -1e9f; p.aMin = 1e9f;
+}
+static void angSample(uint8_t k, uint32_t now, uint16_t rpm) {
+    AngPh& p = angPh[k]; float a = relPitchNow();
+    if (isfinite(a)) { p.n++; p.aSum += a; if (a > p.aMax) p.aMax = a; if (a < p.aMin) p.aMin = a; p.iSum += fd.lineAmps; if (fd.lineAmps > p.iMax) p.iMax = fd.lineAmps; }
+    p.t1 = now; p.r1 = rpm;
+}
+static float angRest() { return angRestN ? angRestSum / angRestN : 0.0f; }
+static float angRate(uint8_t k) { const AngPh& p = angPh[k]; return p.t1 > p.t0 + 50 ? ((float)p.r1 - p.r0) * 1000.0f / (p.t1 - p.t0) : 0.0f; }
+static float angMean(uint8_t k) { const AngPh& p = angPh[k]; return p.n ? p.aSum / p.n : 0.0f; }
+static void angLogPhase(uint8_t k) {
+    const AngPh& p = angPh[k];
+    if (!p.n) { eventLog("ANGLE TEST: %s: no angle samples", ANG_PH_NAME[k]); return; }
+    eventLog("ANGLE TEST: %s: angle peak %+.1f / mean %+.1f / min %+.1f deg (rest %+.1f), wheel %+.0f rpm/s (%u -> %u rpm in %.1f s), line current mean %.1f / peak %.1f A",
+             ANG_PH_NAME[k], p.aMax, angMean(k), p.aMin, angRest(), angRate(k), p.r0, p.r1, (p.t1 - p.t0) / 1000.0f, p.iSum / p.n, p.iMax);
+}
+static void angPartial(const char* why, bool liftHint = false) {   // test ended early: log what was measured so far
+    if (!angActive) return;
+    angActive = false;
+    uint8_t last = angPhase <= ANG_EASE ? AP_GENTLE : angPhase <= ANG_READY ? AP_COAST : angPhase == ANG_BRISK ? AP_BRISK : AP_BRAKE;
+    for (uint8_t k = 0; k <= last; k++) angLogPhase(k);
+    static const char* const PN[] = { "GENTLE", "EASE", "COAST", "GET READY", "BRISK", "BRAKE" };
+    eventLog("ANGLE TEST: INCOMPLETE (%s) during %s - no verdict%s", why, PN[angPhase],
+             (liftHint && angPhase == ANG_BRISK) ? ". If this was the front-lift stop with the front wheel down, acceleration shows as tilt" : "");
+}
 // ---- results: tests.csv row per run + on-screen averages for the current settings ----
 static const char* const TEST_HDR =
     "mode,kind,run,power_pct,acc,dec,brake_cur,max_brake_cur,brake_cfg,regen_curve,"
@@ -120,6 +177,10 @@ bool standAutoRunning() { return auState != AU_IDLE; }
 uint8_t standAutoGround() { return auState == AU_IDLE ? 0 : auGround; }
 uint8_t standAutoRun() { return auState == AU_IDLE ? 0 : auRun; }
 const char* standAutoPhase() {
+    if (auGround == 3 && auState == AU_SPIN) {
+        static const char* const P[] = { "GENTLE", "EASING", "COASTING", "GET READY", "BRISK", "BRAKE NOW!" };
+        return P[angPhase];
+    }
     switch (auState) { case AU_GRIP: return auArmSince ? "STARTING..." : "HANDS OFF THROTTLE"; case AU_SPIN: return "SPIN";
         case AU_STOP: return auBrakeRun() ? (BRAKE_OUT_PIN >= 0 ? "BRAKING" : "SQUEEZE BRAKE!") : (auKind() == RK_RAMP && !standCut) ? "EASING OFF"
                            : (auKind() == RK_DIP && dipIdx < DIP_N) ? "REGEN PULSES" : "COASTING";
@@ -129,8 +190,9 @@ static void auBrakeOut(bool on) { if (BRAKE_OUT_PIN >= 0) digitalWrite(BRAKE_OUT
 void standAutoStop(const char* why) {
     if (auState == AU_IDLE) return;
     standCut = true; standDrivePct = 0; standTestPct = 0; auBrakeOut(false); guardLatch = true; auState = AU_IDLE;
-    eventLog("%s: ABORTED%s (%s) - output idle", auGround ? "GROUND TEST" : "AUTO TEST", auGround ? "" : " at a run", why);
-    toast(auGround ? "GROUND TEST STOPPED" : "AUTO TEST STOPPED");
+    eventLog("%s: ABORTED%s (%s) - output idle", auGround == 3 ? "ANGLE TEST" : auGround ? "GROUND TEST" : "AUTO TEST", auGround ? "" : " at a run", why);
+    angPartial(why);
+    toast(auGround == 3 ? "ANGLE TEST STOPPED" : auGround ? "GROUND TEST STOPPED" : "AUTO TEST STOPPED");
 }
 // Data link problem while the dash is driving: the RIDER is fine, only the dash's eyes are gone. Instead of
 // snapping to idle (that would trigger release regen = a braking jolt on the ground), drop to just under
@@ -142,7 +204,7 @@ void standAutoSoftStop(const char* why) {
     strncpy(auSoftWhy, why, sizeof(auSoftWhy) - 1);
     auSoftFrom = fminf(standDrivePct, fmaxf(auStartPct - 0.3f, 0.0f)); standDrivePct = auSoftFrom;
     auSoftMs = millis(); auState = AU_SOFT;
-    eventLog("%s: %s - easing off (no regen jolt)", auGround ? "GROUND TEST" : "AUTO TEST", why);
+    eventLog("%s: %s - easing off (no regen jolt)", auGround == 3 ? "ANGLE TEST" : auGround ? "GROUND TEST" : "AUTO TEST", why);
 }
 void standAutoStart(uint8_t ground) {
     if (BRAKE_OUT_PIN >= 0) { pinMode(BRAKE_OUT_PIN, OUTPUT); auBrakeOut(false); }
@@ -151,14 +213,20 @@ void standAutoStart(uint8_t ground) {
     standCut = true;                                          // idle FIRST, then arm the power level
     standBeatMs = millis();
     standTestPct = ground ? GND_MAX_PCT : standSelPct;
-    auTargetRpm = ground ? standSelGndRpmGet() : STAND_PRESETS[standPresetIdx].standRpm;
+    auTargetRpm = ground == 3 ? angleTargetRpm() : ground ? standSelGndRpmGet() : STAND_PRESETS[standPresetIdx].standRpm;
+    angActive = false; angPhase = ANG_GENTLE; angRestN = 0; angRestSum = 0; memset(angPh, 0, sizeof(angPh));
+    angLowRpm = auTargetRpm ? (uint16_t)lroundf(auTargetRpm * (ANG_LOW_MPH / ANG_MPH)) : 0;
     auRefRpm = ground ? AUTO_REF_RPM_GND : AUTO_REF_RPM_STAND;
     auArmSince = 0;
     standTestStartMs = millis();
     auPctRun = standTestPct;
     auRun = 1; auState = AU_GRIP; auT0 = millis(); memset(auSum, 0, sizeof(auSum));
     logStart(true);                                           // always capture a ride file for a test (no-op if already recording)
-    if (ground) {
+    if (ground == 3) {
+        eventLog("ANGLE TEST: START gentle then brisk to %u rpm (~%.0f mph), max %u%% throttle, then BRAKE NOW (rider on, hands off the throttle)",
+                 auTargetRpm, auTargetRpm * fdMphPerRpm(), standTestPct);
+        toast("ANGLE TEST: HANDS OFF THROTTLE, HOLD BARS. GENTLE RUN, BEEP, BRISK RUN, THEN BRAKE NOW");
+    } else if (ground) {
         eventLog("GROUND TEST: START %s, target %u rpm (~%.0f mph), max %u%% throttle (rider on, hands off the throttle)",
                  ground == 2 ? "EASE (no regen)" : "REGEN (snap to idle)", auTargetRpm, auTargetRpm * fdMphPerRpm(), standTestPct);
         toast(ground == 2 ? "GROUND EASE: HANDS OFF THROTTLE, HOLD BARS. DASH EASES OFF (NO REGEN). BRAKE = KILL"
@@ -169,12 +237,106 @@ void standAutoStart(uint8_t ground) {
         toast("AUTO TEST: WHEEL OFF GROUND. HANDS OFF THE THROTTLE. BRAKE OR STOP = KILL");
     }
 }
+// ANGLE TEST phases after arming (auState stays AU_SPIN; the common checks in standAutoTick ran first:
+// link, rpm stale, brake while driving, relay; hands-off was checked by the caller).
+static void angleTick(uint32_t now, uint16_t rpm, bool brk) {
+    if (rpm != auRpmPrev) {                                           // rpm rise rate for the look-ahead
+        float dts = (now - auRpmPrevMs) / 1000.0f;
+        if (dts > 0.05f) auRpmRate = (rpm - (float)auRpmPrev) / dts;
+        auRpmPrev = rpm; auRpmPrevMs = now;
+    }
+    if (rpm > auPeakRpm) auPeakRpm = rpm;
+    if (!standCut && !relayOn) { standAutoStop("relay dropped (DAC writes stale)"); return; }
+    float dtc = (now - auLastCtl) / 1000.0f; auLastCtl = now;
+    float lead = fmaxf(auRpmRate, 0.0f) * 0.1f;                       // same 0.1 s look-ahead as the ground tests
+    switch (angPhase) {
+    case ANG_GENTLE: {                                                // normal ground ramp
+        angSample(AP_GENTLE, now, rpm);
+        if (rpm < TST_MOVE_RPM) auDrive += TST_RAMP_PPS * dtc; else auDrive += GND_RAMP_SLOW * dtc;
+        auDrive = fminf(fmaxf(auDrive, 0.0f), (float)standTestPct);
+        standDrivePct = auDrive;
+        if (rpm >= TST_MOVE_RPM && !auHolding) { auHolding = true; auStartPct = auDrive; eventLog("ANGLE TEST: wheel started turning at %.1f%% throttle", auDrive); }
+        bool reached = rpm + lead >= auTargetRpm, over = rpm > auTargetRpm * 1.6f, slow = now - auT0 >= TST_MAX_MS;
+        if (reached || over || slow) {
+            if (!reached) eventLog("ANGLE TEST: GENTLE %s at %u rpm", over ? "overspeed" : "target not reached in 14 s", rpm);
+            auRampFrom = fminf(auDrive, fmaxf(auStartPct - 0.3f, 0.0f)); // just under the start point: no push, no regen
+            standDrivePct = auRampFrom; angPhase = ANG_EASE; angT0 = now;
+        }
+        break; }
+    case ANG_EASE: {                                                  // ease to zero over 3 s (no regen jolt)
+        uint32_t te = now - angT0;
+        if (rpm > auTargetRpm * 1.35f || te >= TST_RAMPDOWN_MS) {
+            standDrivePct = 0; standCut = true; angPhase = ANG_COAST; angT0 = now; angBegin(AP_COAST, now, rpm);
+            if (te < TST_RAMPDOWN_MS) eventLog("ANGLE TEST: ease snapped to idle - speed %u rpm passed 1.35x target", rpm);
+        } else standDrivePct = auRampFrom * (1.0f - te / (float)TST_RAMPDOWN_MS);
+        break; }
+    case ANG_COAST:                                                   // rolling at idle until under ANG_LOW_MPH
+        standCut = true;
+        if (brk) { standAutoStop("brake lever squeezed before the brisk run"); return; }
+        angSample(AP_COAST, now, rpm);
+        if (rpm < angLowRpm) { angPhase = ANG_READY; angT0 = now; auBeep(false); toast("ANGLE TEST: BRISK RUN IN 1 s - HOLD ON"); }
+        else if (now - angT0 > ANG_COAST_MAX) { standAutoStop("never slowed under 3 mph after the gentle run"); return; }
+        break;
+    case ANG_READY:
+        standCut = true;
+        if (brk) { standAutoStop("brake lever squeezed before the brisk run"); return; }
+        if (now - angT0 >= ANG_READY_MS) {
+            angPhase = ANG_BRISK; auT0 = now; auSteadySince = 0; auRpmRate = 0;
+            auDrive = fmaxf(auStartPct - 0.3f, 0.0f); standDrivePct = auDrive; standCut = false;
+            angBegin(AP_BRISK, now, rpm);
+            eventLog("ANGLE TEST: BRISK run from %u rpm (step to %u%%)", rpm, standTestPct);
+        }
+        break;
+    case ANG_BRISK: {                                                 // quick step to the cap, same target speed
+        angSample(AP_BRISK, now, rpm);
+        auDrive = fminf(auDrive + ANG_BRISK_PPS * dtc, (float)standTestPct);
+        standDrivePct = auDrive;
+        lead = fmaxf(auRpmRate, 0.0f) * ANG_BRISK_LEAD_S;
+        bool reached = rpm + lead >= auTargetRpm, over = rpm > auTargetRpm * 1.6f, slow = now - auT0 >= TST_MAX_MS;
+        if (reached || over || slow) {
+            if (!reached) eventLog("ANGLE TEST: BRISK %s at %u rpm", over ? "overspeed" : "target not reached in 14 s", rpm);
+            standDrivePct = 0; standCut = true;                       // idle; the rider brakes
+            angPhase = ANG_BRAKE; angT0 = now; angBrakeSeenMs = 0; auBelowMs = 0;
+            angBegin(AP_BRAKE, now, rpm);
+            auBeep(true); toast("BRAKE NOW!");
+            eventLog("ANGLE TEST: BRAKE NOW at %u rpm", rpm);
+        }
+        break; }
+    case ANG_BRAKE: {                                                 // braking is EXPECTED here
+        standCut = true;
+        if (brk && !angBrakeSeenMs) angBrakeSeenMs = now;
+        if (!auBelowMs) angSample(AP_BRAKE, now, rpm);                // until the wheel stops: min angle + deceleration
+        if (rpm < AUTO_STOP_RPM) { if (!auBelowMs) auBelowMs = now; } else auBelowMs = 0;
+        bool stopped = auBelowMs && now - auBelowMs >= AUTO_STOP_HOLD;
+        bool timeout = now - angT0 > GND_STOP_MAX;
+        if (!stopped && !timeout) break;
+        angActive = false;
+        for (uint8_t k = 0; k < AP_N; k++) angLogPhase(k);
+        float rest = angRest();
+        const AngPh &G = angPh[AP_GENTLE], &B = angPh[AP_BRISK], &K = angPh[AP_BRAKE];
+        bool rise = B.n && G.n && B.aMax - rest >= ANG_RISE_DEG && B.aMax >= G.aMax + ANG_RISE_MORE_DEG;
+        bool dip  = K.n && K.aMin - rest <= -ANG_DIP_DEG;
+        const char* verdict = (rise && dip) ? "ACCELERATION SHOWS AS TILT" : "ANGLE OK";
+        char brk2[40] = "";
+        if (angBrakeSeenMs) snprintf(brk2, sizeof(brk2), ", brake +%.2f s", (angBrakeSeenMs - angT0) / 1000.0f);
+        else strcpy(brk2, ", BRAKE NEVER SEEN");
+        eventLog("ANGLE TEST RESULT: rest %+.1f | GENTLE peak %+.1f at %+.0f rpm/s | BRISK peak %+.1f at %+.0f rpm/s | BRAKING min %+.1f at %+.0f rpm/s%s%s -> %s",
+                 rest, G.n ? G.aMax : 0.0f, angRate(AP_GENTLE), B.n ? B.aMax : 0.0f, angRate(AP_BRISK), K.n ? K.aMin : 0.0f, angRate(AP_BRAKE),
+                 brk2, stopped ? "" : ", NOT STOPPED (40 s)", verdict);
+        snprintf(auResult, sizeof(auResult), "ANGLE: GENTLE %+.1f  BRISK %+.1f  BRAKE %+.1f DEG -> %s",
+                 G.n ? G.aMax - rest : 0.0f, B.n ? B.aMax - rest : 0.0f, K.n ? K.aMin - rest : 0.0f, verdict);
+        standCut = true; standTestPct = 0; auState = AU_IDLE; guardLatch = true;
+        toast(auResult);
+        break; }
+    }
+}
 void standAutoTick() {
     if (auState == AU_IDLE) return;
     uint32_t now = millis();
     standBeatMs = now;
     if (!standTestPct) { auState = AU_IDLE; auBrakeOut(false); standCut = true; guardLatch = true;           // throttle task killed it (lift/bypass/limit)
-        eventLog("AUTO TEST: ABORTED at run %u (stand test switched off)", auRun); return; }
+        eventLog("AUTO TEST: ABORTED at run %u (stand test switched off)", auRun);
+        angPartial("stopped by the throttle loop: see the STAND TEST: OFF line", true); return; }
     bool driving = !standCut;                                         // the dash is commanding test throttle right now
     if (auState == AU_SOFT) {                                         // soft stop: ease to zero WITHOUT a snap (no regen jolt)
         if (standGripPos >= STAND_HANDS_OFF || fdCfg.brake) { standAutoStop(standGripPos >= STAND_HANDS_OFF ? "rider twisted the throttle" : "brake lever squeezed"); return; }
@@ -193,20 +355,24 @@ void standAutoTick() {
     switch (auState) {
     case AU_GRIP:                                                    // WAIT: hands off + wheel stopped for 2 s -> spin
         standCut = true;
-        if (handsOff && !brk && rpm < AUTO_STOP_RPM && relayOn) { if (!auArmSince) auArmSince = now; }
+        if (handsOff && !brk && rpm < AUTO_STOP_RPM && relayOn) { if (!auArmSince) { auArmSince = now; angRestN = 0; angRestSum = 0; } }
         else auArmSince = 0;
+        if (auArmSince) { float a = relPitchNow(); if (isfinite(a)) { angRestSum += a; angRestN++; } }   // resting angle (ANGLE TEST baseline)
         if (auArmSince && now - auArmSince >= AUTO_ARM_MS) {
             auArmSince = 0; auRpmPrev = rpm; auRpmPrevMs = now; auRpmRate = 0; auCutWhy[0] = 0;
             auDrive = 0; auHoldI = 0; auHolding = false; auSteadySince = 0; auLastCtl = now; standDrivePct = 0;
             standCut = false; auState = AU_SPIN; auT0 = now; auPeakRpm = 0;
             auV0 = auVMax = fd.batteryVoltage; auIMin = auIMax = fd.lineAmps;
             auMphPeak = 0; auMiles = 0; auLastMs = now;
-            if (auGround) eventLog("GROUND TEST: %s - SPIN (max %u%%)", auGround == 2 ? "EASE (no regen)" : "REGEN (snap to idle)", standTestPct);
+            if (auGround == 3) { angActive = true; angPhase = ANG_GENTLE; angBegin(AP_GENTLE, now, rpm);
+                                 eventLog("ANGLE TEST: GENTLE run (resting angle %+.1f deg)", angRest()); }
+            else if (auGround) eventLog("GROUND TEST: %s - SPIN (max %u%%)", auGround == 2 ? "EASE (no regen)" : "REGEN (snap to idle)", standTestPct);
             else eventLog("AUTO TEST: run %u/%u %s - SPIN (max %u%%)", auRun, AUTO_RUNS, auKindName(), standTestPct);
         } else if (now - auT0 > AUTO_GRIP_WAIT) standAutoStop(!handsOff ? "throttle not released" : brk ? "brake held" : rpm >= AUTO_STOP_RPM ? "wheel never stopped before the next spin" : "relay not on");
         break;
     case AU_SPIN: {
         if (!handsOff) { standAutoStop("rider twisted the throttle"); return; }
+        if (auGround == 3) { angleTick(now, rpm, brk); return; }
         if (rpm != auRpmPrev) {                                       // new rpm sample: update the rise rate
             float dts = (now - auRpmPrevMs) / 1000.0f;
             if (dts > 0.05f) auRpmRate = (rpm - (float)auRpmPrev) / dts;

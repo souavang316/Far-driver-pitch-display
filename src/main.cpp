@@ -112,13 +112,11 @@ ActiveWindow currentWindow = WIN_DASHBOARD;
 
 TelemetryState fd;
 SensorQMI8658 qmi;
-IMUdata acc, gyr;
+IMUdata acc;                         // dash IMU accelerometer: screen flip only
 Preferences prefs;
 
-float pitchAngle        = 0.0f;     // PUBLISHED angle the governor uses (frame sensor if present, else dash IMU)
-static float intPitch    = 0.0f;     // dash IMU (handlebar) fused angle: primary only if no frame sensor, else cross-check
+float pitchAngle        = 0.0f;     // PUBLISHED angle the governor uses: frame sensor ONLY (no dash IMU fallback)
 // ---- frame sensor state (details in the 'Frame sensor' section) ----
-static volatile uint32_t intBeatMs = 0;      // dash IMU freshness (used only when no frame sensor)
 volatile bool extSeen = false;               // a frame sensor has talked since boot
 bool extCalibrated = false;
 static bool bootCalXcal = false; static size_t bootCalG0n = 0, bootCalNaxN = 0;   // what NVS held at boot (log)
@@ -135,8 +133,7 @@ static void extSnapshot(float cur[3], float avg[3]) {
     for (int i = 0; i < 3; i++) { if (cur) cur[i] = extGrav[i]; if (avg) avg[i] = extGravAvg[i]; }
     portEXIT_CRITICAL(&extMux);
 }
-static volatile bool imuPause = false, imuResync = false, gyroLearnedPending = false;
-static volatile uint32_t imuBeatMs = 0;          // last good angle update from imuTask
+static volatile uint32_t imuBeatMs = 0;          // last fresh, calibrated, trusted frame-sensor angle (imuTask)
 static volatile bool guardLatch = false;         // guard saw a stalled loop -> hold idle until throttle released
 static volatile uint16_t dacIdleCodeCache = 0;   // idle DAC code, refreshed by the loop, used by the guard
 #define GOV_LOOKAHEAD_S     0.15f   // LIMIT mode look-ahead (v6 feel: free lifting)
@@ -174,11 +171,6 @@ bool    ceilingCut = false;            // 45 deg ceiling currently cutting (log 
                                                  // is saturated and the real voltage is unknown (a 5 V fault reads
                                                  // ~4.5 V after the 10k/22k divider) -> treat as a fault too
 #define IMU_STALE_MS        100
-float pitchOffset       = 0.0f;
-float g0[3]             = {0, 0, 1};
-float nAx[3]            = {1, 0, 0};
-bool  pitchCalibrated   = false;
-float pitchSign         = 1.0f;     // +1 / -1, FLIP button on the governor setup screen (saved)
 uint8_t calStep         = 0;
 uint32_t calDoneAt      = 0;        // millis() of the last saved calibration (setup screen shows DONE)
 
@@ -497,341 +489,58 @@ void crossProd(const float a[3], const float b[3], float out[3]) {
     out[2] = a[0]*b[1] - a[1]*b[0];
 }
 
-float calculateInstantPitch();
-
-// 1D fallback pitch (used until CALIBRATE is run). Positive = nose up / screen tilting
-// back toward the rider. Flip PITCH_1D_SIGN to -1.0f if a different mounting reads backwards.
-// (After CALIBRATE the direction is learned automatically and this sign no longer matters.)
-#define PITCH_1D_SIGN  1.0f
-static float pitch1D(float ay, float az) { return PITCH_1D_SIGN * atan2f(ay, az) * 180.0f / PI; }
-
-static float g0cal[3] = {0, 0, 1};                        // level captured by the last CALIBRATE (ZERO sanity check)
-static float gyroBias[3];
-static float calG0[3] = {0, 0, 1};        // pending level vector (CALIBRATE step 1); live g0 untouched until save
+static float calG0[3] = {0, 0, 1};        // pending level vector (CALIBRATE step 1); live level untouched until save
+#define IMU_PERIOD_MS      3                // imuTask period: frame-sensor polling + screen-flip accelerometer
+// The governor angle comes from the FRAME sensor only. The dash (handlebar) IMU turns with the
+// steering, so it is never an angle source: it is used only to turn the screen the right way up.
 // Live readouts for the governor setup screen, so the bike can be held straight while calibrating.
-//  lean: sideways tilt in degrees. Measured against the previous calibration's wheelie axis when
-//        there is one (re-calibrating), otherwise against the screen's left-right edge
-//        (assumes the dash isn't twisted left/right on the bar).
+//  lean: sideways tilt in degrees, against the last calibration's wheelie axis (or the sensor's own
+//        left-right axis before the first calibration).
 //  tilt: during step 2, total tilt away from the level captured in step 1.
-// returns 0 = no lean reference, 1 = lean from last calibration, 2 = lean from screen edge
+// returns 0 = no lean reference (or no frame sensor), 1 = lean from the calibration
 int calLive(float& tilt, float& lean) {
-    if (extSeen) {                                        // frame sensor
-        float cur[3]; extSnapshot(cur, nullptr); normalize(cur);
-        const float* lvl = (calStep == 2) ? calG0 : extG0;
-        float ref[3];
-        if (extCalibrated) { ref[0] = extNAx[0]; ref[1] = extNAx[1]; ref[2] = extNAx[2]; }
-        else { ref[0] = 0; ref[1] = 1; ref[2] = 0; }      // sensor's own left-right axis until calibrated
-        float d = dotProd(ref, lvl);
-        for (int i = 0; i < 3; i++) ref[i] -= d * lvl[i];
-        normalize(ref);
-        lean = asinf(constrain(dotProd(cur, ref), -1.0f, 1.0f)) * 180.0f / PI;
-        tilt = acosf(constrain(dotProd(cur, lvl), -1.0f, 1.0f)) * 180.0f / PI;
-        if (calStep != 2) {                                // lean vs an old calibration only means something
-            float fromCal = acosf(constrain(dotProd(cur, extG0cal), -1.0f, 1.0f)) * 180.0f / PI;
-            if (!extCalibrated || fromCal > 15.0f) return 0;   // ... if the mount hasn't changed since
-        }
-        return 1;
-    }
-    float cur[3] = {acc.x, acc.y, acc.z};
-    normalize(cur);
+    tilt = 0; lean = 0;
+    if (!extSeen) return 0;
+    float cur[3]; extSnapshot(cur, nullptr); normalize(cur);
+    const float* lvl = (calStep == 2) ? calG0 : extG0;
     float ref[3];
-    int mode;
-    const float* lvl = (calStep == 2) ? calG0 : g0;
-    if (pitchCalibrated) { ref[0] = nAx[0]; ref[1] = nAx[1]; ref[2] = nAx[2]; mode = 1; }
-    else { ref[0] = 1; ref[1] = 0; ref[2] = 0; mode = 2; }
-    float d = dotProd(ref, lvl);                          // keep the axis perpendicular to "level"
+    if (extCalibrated) { ref[0] = extNAx[0]; ref[1] = extNAx[1]; ref[2] = extNAx[2]; }
+    else { ref[0] = 0; ref[1] = 1; ref[2] = 0; }      // sensor's own left-right axis until calibrated
+    float d = dotProd(ref, lvl);
     for (int i = 0; i < 3; i++) ref[i] -= d * lvl[i];
     normalize(ref);
     lean = asinf(constrain(dotProd(cur, ref), -1.0f, 1.0f)) * 180.0f / PI;
     tilt = acosf(constrain(dotProd(cur, lvl), -1.0f, 1.0f)) * 180.0f / PI;
-    if (!pitchCalibrated && calStep != 2) mode = 0;       // first-ever calibration, step 1: use a level
-    return mode;
+    if (calStep != 2) {                                // lean vs an old calibration only means something
+        float fromCal = acosf(constrain(dotProd(cur, extG0cal), -1.0f, 1.0f)) * 180.0f / PI;
+        if (!extCalibrated || fromCal > 15.0f) return 0;   // ... if the mount hasn't changed since
+    }
+    return 1;
 }
-void resetGyroLearning();
-const char* calibrateStepInner();
-static void imuPauseWait();
 static const char* calibrateStepExt();
-const char* calibrateStep() {
-    if (extSeen) return calibrateStepExt();             // frame sensor: its own calibration
-    imuPauseWait();
-    const char* r = calibrateStepInner();
-    imuResync = true; imuPause = false;
-    return r;
-}
-const char* calibrateStepInner() {
-    float sumX = 0, sumY = 0, sumZ = 0;
-    int samples = 0;
-    for (int i = 0; i < 50; i++) {
-        if (qmi.getAccelerometer(acc.x, acc.y, acc.z)) {
-            sumX += acc.x; sumY += acc.y; sumZ += acc.z;
-            samples++;
-        }
-        delay(10);
-    }
-    if (samples == 0) return "SENSOR ERROR";
-
-    if (calStep == 1) {
-        calG0[0] = sumX / samples; calG0[1] = sumY / samples; calG0[2] = sumZ / samples;
-        normalize(calG0);
-        calStep = 2;
-        return "LEVEL SET. LIFT FRONT, TAP";
-    } else if (calStep == 2) {
-        float g1[3] = { sumX / samples, sumY / samples, sumZ / samples };
-        normalize(g1);
-        // Reject if the bike wasn't tilted enough (axis would be noise) — stay on step 2
-        float tiltDeg = acosf(constrain(dotProd(calG0, g1), -1.0f, 1.0f)) * 180.0f / PI;
-        if (tiltDeg < 10.0f) return "TILT MORE (10+ DEG), TAP";
-        if (pitchCalibrated) {                            // lean check against the last calibration's axis
-            float t, ln; calLive(t, ln);
-            if (fabsf(ln) > 4.0f) { static char m[40]; snprintf(m, sizeof(m), "LEANING %.0f DEG: STRAIGHTEN, TAP", fabsf(ln)); return m; }
-        }
-        float ax[3];
-        crossProd(calG0, g1, ax);              // axis chosen so level->wheelie = POSITIVE
-        normalize(ax);
-        for (int i = 0; i < 3; i++) { nAx[i] = ax[i]; g0[i] = calG0[i]; g0cal[i] = calG0[i]; }
-
-        pitchCalibrated = true;
-        calStep = 0;
-        pitchOffset = 0.0f;   // 3D mode measures from g0 directly; drop any old 1D offset
-        pitchSign   = 1.0f;   // direction is learned from the wheelie step; clear any FLIP
-        intPitch    = calculateInstantPitch();
-
-        prefs.begin("gov", false);
-        prefs.putBytes("g0", g0, sizeof(g0));
-        prefs.putBytes("nax", nAx, sizeof(nAx));
-        prefs.putBytes("g0cal", g0cal, sizeof(g0cal));
-        prefs.putBool("cal", true);
-        prefs.putFloat("off1d", 0.0f);
-        prefs.putFloat("psign", 1.0f);
-        prefs.end();
-        resetGyroLearning();
-        calDoneAt = millis();
-        return "CALIBRATION SAVED!";
-    }
-    return "ERROR";
-}
-
-void zeroHandlebarAngleInner();
-static void gyroMeasureBias(int n);
-// ZERO refuses unless the bike is still and (3D) within 10 deg of the calibrated level: a stray
-// tap mid-wheelie (or zeroing on a stand) would otherwise shift every angle and make the governor
-// cut late by that amount.
-static void imuPauseWait();
 static const char* zeroExt();
 static bool extCalSave();
-const char* zeroHandlebarAngle() {
-    if (extSeen) return zeroExt();
-    imuPauseWait();
-    const char* msg = "ZEROED";
-    float mx = 0;
-    for (int i = 0; i < 20; i++) {                        // moving?
-        float x, y, z;
-        if (qmi.getGyroscope(x, y, z)) {
-            float m = sqrtf((x - gyroBias[0]) * (x - gyroBias[0]) + (y - gyroBias[1]) * (y - gyroBias[1]) + (z - gyroBias[2]) * (z - gyroBias[2]));
-            if (m > mx) mx = m;
-        }
-        delay(3);
-    }
-    float a[3] = {0, 0, 0}; int k = 0;
-    for (int i = 0; i < 10; i++) { if (qmi.getAccelerometer(acc.x, acc.y, acc.z)) { a[0] += acc.x; a[1] += acc.y; a[2] += acc.z; k++; } delay(3); }
-    float tiltFromCal = 0;
-    if (k) { normalize(a); tiltFromCal = acosf(constrain(dotProd(a, g0cal), -1.0f, 1.0f)) * 180.0f / PI; }
-    if (mx > 6.0f) msg = "HOLD STILL - NOT ZEROED";
-    else if (!k) msg = "SENSOR ERROR - NOT ZEROED";
-    else if (pitchCalibrated && tiltFromCal > 10.0f) {
-        static char m[40]; snprintf(m, sizeof(m), "NOT LEVEL (%.0f DEG) - NOT ZEROED", tiltFromCal); msg = m;
-    } else {
-        zeroHandlebarAngleInner();
-        gyroMeasureBias(100);                             // bike is still while zeroing: re-measure gyro offset
-    }
-    eventLog("ZERO: %s (moving %.1f deg/s, %.1f deg from calibrated level)", msg, mx, tiltFromCal);
-    if (msg[0] == 'Z') imuResync = true;                  // only a successful ZERO (bike still) re-trusts the angle
-    imuPause = false;
-    return msg;
+const char* calibrateStep() {
+    if (!extSeen) return "NO FRAME SENSOR";
+    return calibrateStepExt();
 }
-void zeroHandlebarAngleInner() {
-    float sumX = 0, sumY = 0, sumZ = 0;
-    int samples = 0;
-    for (int i = 0; i < 30; i++) {
-        if (qmi.getAccelerometer(acc.x, acc.y, acc.z)) { 
-            sumX += acc.x; sumY += acc.y; sumZ += acc.z;
-            samples++; 
-        }
-        delay(10);
-    }
-    if (samples > 0) {
-        g0[0] = sumX / samples; g0[1] = sumY / samples; g0[2] = sumZ / samples;
-        normalize(g0);
-        
-        // If nAx is zero length (uncalibrated 3D vector), force a default landscape axis
-        if (nAx[0] == 0 && nAx[1] == 0 && nAx[2] == 0) {
-            nAx[0] = 1; nAx[1] = 0; nAx[2] = 0;
-        }
-
-        if (pitchCalibrated) {
-            // 3D mode: g0 IS the zero reference, so no extra offset is needed
-            pitchOffset = 0.0f;
-            intPitch    = 0.0f;                       // snap the low-pass filter to zero
-        } else {
-            // 1D fallback mode ignores g0 -> zero it with an offset instead
-            float rawNow = pitch1D(sumY / samples, sumZ / samples);
-            pitchOffset = rawNow;
-            intPitch    = rawNow;                     // relativePitch = 0 immediately
-        }
-
-        prefs.begin("gov", false);
-        prefs.putBytes("g0", g0, sizeof(g0));
-        prefs.putFloat("off1d", pitchOffset);        // was never saved before -> stale offset on boot
-        prefs.end();
-    }
+// ZERO refuses unless the bike is still and within 10 deg of the calibrated level: a stray
+// tap mid-wheelie (or zeroing on a stand) would otherwise shift every angle and make the governor
+// cut late by that amount.
+const char* zeroAngle() {
+    if (!extSeen) return "NO FRAME SENSOR";
+    return zeroExt();
 }
-
-float calculateInstantPitch() {
-    if (!pitchCalibrated) {
-        // Fallback: 1D simple trigonometric pitch (fails at high angles if board is crooked)
-        return pitch1D(acc.y, acc.z);
-    }
-
-    float cur[3] = {acc.x, acc.y, acc.z};
-    normalize(cur);
-    
-    // Project current gravity vector onto the 3D plane of the wheelie rotation
-    float cur_dot_nAx = dotProd(cur, nAx);
-    float cur_proj[3] = {
-        cur[0] - cur_dot_nAx * nAx[0],
-        cur[1] - cur_dot_nAx * nAx[1],
-        cur[2] - cur_dot_nAx * nAx[2]
-    };
-    normalize(cur_proj);
-
-    // Project baseline gravity vector onto rotation plane
-    float g0_proj[3]; 
-    float g0_dot_nAx = dotProd(g0, nAx);
-    g0_proj[0] = g0[0] - g0_dot_nAx * nAx[0];
-    g0_proj[1] = g0[1] - g0_dot_nAx * nAx[1];
-    g0_proj[2] = g0[2] - g0_dot_nAx * nAx[2];
-    normalize(g0_proj);
-
-    float dp = dotProd(g0_proj, cur_proj);
-    dp = constrain(dp, -1.0f, 1.0f);
-    float angle = acos(dp) * 180.0f / PI;
-
-    // Determine direction (up/down) using cross product vs normal axis
-    float crossP[3];
-    crossProd(g0_proj, cur_proj, crossP);
-    if (dotProd(crossP, nAx) < 0) {
-        angle = -angle;
-    }
-    
-    return angle;
-}
-
-// ---------------- Gyro + accelerometer fusion (v1.7) ----------------
-// The accelerometer alone can't tell "nose up" from "speeding up" (0.3 g of launch reads as
-// ~17 deg). The gyro measures rotation only, so it carries the angle; the accelerometer only
-// nudges it back slowly while riding (max 0.4 deg/s), and settles it quickly only when the
-// bike is truly parked (no rotation, no vibration, motor stopped).
-// Runs in its own 333 Hz task. Gyro offset is measured at boot and at every ZERO, and tracked
-// while parked.
-// Gyro direction comes from physics, not learning: a world-fixed vector seen from a rotating
-// body turns the opposite way (dv/dt = -w x v). With the 3D angle measured about nAx from g0,
-// d(angle)/dt = -(w . nAx); with the 1D fallback atan2(ay, az), d(angle)/dt = +w.x.
-// A running cross-check against the accelerometer flips it (and logs) only on strong evidence.
-#define FUSE_TAU_S        3.0f
-#define IMU_PERIOD_MS      3
-#define GYRO_FLIP_VOTES   25
-// gyroBias[3] (deg/s per axis) is declared above, next to ZERO
-static volatile float gyroSignFix = 1.0f; // multiplies the physics sign; -1 only if the check proves it
-static volatile bool gyroFlippedPending = false;
-static inline float gyroSignNow() { return gyroSignFix * (pitchCalibrated ? -1.0f : PITCH_1D_SIGN); }
-static void gyroMeasureBias(int n) {      // bike must be still
-    float sx = 0, sy = 0, sz = 0; int k = 0;
-    for (int i = 0; i < n; i++) {
-        float x, y, z;
-        if (qmi.getGyroscope(x, y, z)) { sx += x; sy += y; sz += z; k++; }
-        delay(3);
-    }
-    if (k > n / 2) { gyroBias[0] = sx / k; gyroBias[1] = sy / k; gyroBias[2] = sz / k; }
-    Serial.printf("[imu] gyro offset %.2f %.2f %.2f deg/s\n", gyroBias[0], gyroBias[1], gyroBias[2]);
-}
-static volatile bool angleTrusted = false;    // false after a gyro failure or timing gap, until parked/re-zeroed
-static bool fusePitch(float accPitch, float dt) {
-    static float prevAcc = 0.0f, chkAcc = 0.0f, chkGyro = 0.0f, gRest = 0.0f;
-    static float aSlow[3] = {0, 0, 0};
-    static int votes = 0;
-    static uint32_t stillSince = 0, win = 0;
-    if (dt <= 0.0f || dt > 0.1f) {
-        // Timing gap: rotation during the gap is unknown and the accelerometer may be lying (acceleration),
-        // so the angle is NOT trusted again until the bike is parked or re-zeroed.
-        if (dt > 0.1f) angleTrusted = false;
-        intPitch = accPitch; prevAcc = accPitch; aSlow[0] = acc.x; aSlow[1] = acc.y; aSlow[2] = acc.z; return false;
-    }
-
-    float gx = 0, gy = 0, gz = 0;
-    bool gyroOk = qmi.getGyroscope(gx, gy, gz);
-    if (gyroOk) { gyr.x = gx; gyr.y = gy; gyr.z = gz; }
-    float bx = gx - gyroBias[0], by = gy - gyroBias[1], bz = gz - gyroBias[2];
-    float r = 0.0f;                                        // deg/s about the wheelie axis, sensor sign
-    if (gyroOk) r = pitchCalibrated ? (bx * nAx[0] + by * nAx[1] + bz * nAx[2]) : bx;
-    float rate = gyroSignNow() * r;                        // deg/s of the angle itself
-
-    // --- is the bike truly parked? (not just "steady": steady acceleration fools the accelerometer)
-    float gNorm = sqrtf(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
-    if (gRest == 0.0f) gRest = gNorm;
-    gRest += (dt / 20.0f) * (gNorm - gRest);
-    bool accClean = fabsf(gNorm - gRest) < 0.06f * gRest;
-    float ka = dt / (0.2f + dt);                           // vibration = accel minus its 0.2 s average
-    aSlow[0] += ka * (acc.x - aSlow[0]); aSlow[1] += ka * (acc.y - aSlow[1]); aSlow[2] += ka * (acc.z - aSlow[2]);
-    float vib = sqrtf((acc.x - aSlow[0]) * (acc.x - aSlow[0]) + (acc.y - aSlow[1]) * (acc.y - aSlow[1]) + (acc.z - aSlow[2]) * (acc.z - aSlow[2]));
-    float gyrMag = sqrtf(bx * bx + by * by + bz * bz);
-    bool motorStopped = !fd.commsActive || fd.motorRPM < 30;
-    bool still = gyroOk && accClean && gyrMag < 2.5f && vib < 0.02f && motorStopped;
-    if (!still) stillSince = 0; else if (!stillSince) stillSince = millis();
-    bool settled = stillSince && millis() - stillSince > 500;
-    if (settled) {                                         // track gyro offset while parked
-        gyroBias[0] += 0.002f * bx; gyroBias[1] += 0.002f * by; gyroBias[2] += 0.002f * bz;
-    }
-
-    // --- cross-check gyro direction against the accelerometer (slow, clean tilts only)
-    if (gyroOk) {
-        chkAcc += accPitch - prevAcc; chkGyro += rate * dt;
-        if (millis() - win > 100) {
-            win = millis();
-            if (accClean && vib < 0.03f && motorStopped && fabsf(chkAcc) > 1.0f && fabsf(chkGyro) > 1.0f) {
-                votes += ((chkAcc > 0) == (chkGyro > 0)) ? 1 : -1;
-                votes = constrain(votes, -GYRO_FLIP_VOTES, GYRO_FLIP_VOTES);
-                if (votes <= -GYRO_FLIP_VOTES) { gyroSignFix = -gyroSignFix; votes = 0; gyroFlippedPending = true; }
-            }
-            chkAcc = 0.0f; chkGyro = 0.0f;
-        }
-    }
-    prevAcc = accPitch;
-
-    if (!gyroOk) { angleTrusted = false; return false; }   // no accelerometer-only fallback: it can't tell tilt from acceleration
-
-    intPitch += rate * dt;
-    float err = accPitch - intPitch;
-    if (settled) {                                         // parked: settle fast, angle trustworthy again
-        intPitch += err * (dt / (0.4f + dt));
-        if (millis() - stillSince > 1500) angleTrusted = true;
-    }
-    else {
-        float maxStep = 0.4f * dt;                         // riding: accelerometer may only nudge
-        intPitch += constrain(err * (dt / (FUSE_TAU_S + dt)), -maxStep, maxStep);
-    }
-    return true;
-}
-// ---------------- Frame sensor (v1.8): Nano 33 IoT bridge now, BNO085 later ----------------
-// A sensor bolted to the FRAME sends BNO08x "UART-RVC" packets (115200 baud, 100/s) into GPIO41
-// (module DASH-B pin 4). Steering and the handlebar mount can't affect it. Once a frame sensor has
-// been heard since boot it is THE angle source: if it goes quiet the governor faults (idle) instead
-// of silently falling back to the handlebar IMU. The dash IMU keeps running as a logged cross-check.
+// ---------------- Frame sensor: BNO085 in UART-RVC mode ----------------
+// A BNO085 bolted to the FRAME sends "UART-RVC" packets (115200 baud, 100/s) into GPIO41
+// (module DASH-B pin 4). Steering and the handlebar mount can't affect it. It is the ONLY angle
+// source: missing, not calibrated or quiet -> the angle is stale and the governor faults (idle).
 //   packet: AA AA | idx | yaw pitch roll (i16 LE, 0.01 deg) | ax ay az (i16 LE, mg) | MI | MR | rsv | sum(2..17)
-//   MI = health from the Nano (0 trusted, 1 starting, 2 untrusted); a real BNO085 always sends 0.
+//   MI byte 15: a BNO085 always sends 0 (trusted); anything else is treated as untrusted.
 #define FRAME_RX_PIN     41
 #define FRAME_BAUD       115200
 #define FRAME_STALE_MS   50                   // 5 missed packets -> angle not fresh
-// Signed angle of 'cur' from 'lvl' about axis 'n' (same 3D method as the dash IMU calibration)
+// Signed angle of 'cur' from 'lvl' about axis 'n'
 static float vecPitch(const float curIn[3], const float lvlIn[3], const float n[3]) {
     float cur[3] = {curIn[0], curIn[1], curIn[2]}, lvl[3] = {lvlIn[0], lvlIn[1], lvlIn[2]};
     normalize(cur);
@@ -886,7 +595,8 @@ static void frameRxPoll() {
         }
     }
 }
-// Called by imuTask every 3 ms: pick the angle the governor sees, and its freshness
+// Called by imuTask every 3 ms: publish the frame-sensor angle and its freshness.
+// No frame sensor -> pitchAngle stays put and imuBeatMs never advances -> governor faults (idle).
 static void publishAngle() {
     uint32_t now = millis();
     if (extSeen) {
@@ -906,12 +616,10 @@ static void publishAngle() {
         }
         if (isfinite(a)) pitchAngle = a;
         if (extCalibrated && isfinite(a) && extTrustedPkt && now - extLastMs < FRAME_STALE_MS) imuBeatMs = now;
-    } else {
-        pitchAngle = intPitch;
-        imuBeatMs = intBeatMs;
     }
 }
-float relPitchNow() { return extSeen ? pitchAngle : pitchSign * (pitchAngle - pitchOffset); }
+float relPitchNow() { return pitchAngle; }
+bool angleFresh() { return extSeen && millis() - imuBeatMs < IMU_STALE_MS; }   // tests refuse to start without it
 // ---- frame link readout (setup screen + USB serial): what is actually arriving on GPIO41 ----
 static uint32_t fBytesPS = 0, fPktsPS = 0, fBadPS = 0;
 static void frameLinkTick() {                             // called from loop(): per-second rates
@@ -933,7 +641,7 @@ static void frameLinkTick() {                             // called from loop():
 // Text + colour for the setup screen strip: state of the angle source and of the pin-41 link
 int frameLinkText(char* buf, int n) {                    // returns 0 ok (green), 1 warn (yellow), 2 bad (red)
     if (!extSeen) {
-        if (fBytesPS == 0) { snprintf(buf, n, "ANGLE: DASH SENSOR  |  PIN 41: NO DATA"); return pitchCalibrated ? 1 : 1; }
+        if (fBytesPS == 0) { snprintf(buf, n, "ANGLE: NO FRAME SENSOR  |  PIN 41: NO DATA"); return 2; }
         snprintf(buf, n, "PIN 41: %u BYTES/S BUT UNREADABLE (CHECK PS0)", (unsigned)fBytesPS); return 2;
     }
     if (millis() - extLastMs > 1000) { snprintf(buf, n, "FRAME SENSOR: NO SIGNAL  |  %u BYTES/S", (unsigned)fBytesPS); return 2; }
@@ -943,9 +651,9 @@ int frameLinkText(char* buf, int n) {                    // returns 0 ok (green)
     snprintf(buf, n, "FRAME: READY | %u/S%s | P%+.0f R%+.0f", (unsigned)fPktsPS, bad, (float)extRawP, (float)extRawR);
     return (fPktsPS >= 80 && !fBadPS) ? 0 : 1;
 }
-// For the setup screen: 0 dash basic, 1 dash 3D, 2 frame not calibrated, 3 frame ready, 4 frame no signal
+// For the setup screen: 0 no frame sensor, 2 frame not calibrated, 3 frame ready, 4 frame no signal
 int angleSourceState() {
-    if (!extSeen) return pitchCalibrated ? 1 : 0;
+    if (!extSeen) return 0;
     if (millis() - extLastMs > 1000) return 4;
     return extCalibrated ? 3 : 2;
 }
@@ -1042,45 +750,14 @@ static const char* zeroExt() {
     return msg;
 }
 
-static volatile bool imuPausedAck = false;
+// Runs whether or not the dash IMU answered: the frame sensor must never depend on it.
 static void imuTask(void*) {
     TickType_t last = xTaskGetTickCount();
-    uint32_t lastUs = 0;
     for (;;) {
-        if (imuPause) { imuPausedAck = true; lastUs = 0; frameRxPoll(); publishAngle(); vTaskDelayUntil(&last, pdMS_TO_TICKS(IMU_PERIOD_MS)); continue; }
-        imuPausedAck = false;
-        if (imuReady && qmi.getAccelerometer(acc.x, acc.y, acc.z)) {
-            uint32_t now = micros();
-            float dt = lastUs ? (now - lastUs) * 1e-6f : 0.0f;
-            lastUs = now;
-            float ap = calculateInstantPitch();
-            if (isfinite(ap)) {
-                bool resync = imuResync || !isfinite(intPitch);
-                if (resync) { imuResync = false; intPitch = ap; }
-                bool ok = fusePitch(ap, dt);
-                if (resync && ok) angleTrusted = true;    // boot / ZERO / CALIBRATE: bike is known still
-                if (!isfinite(intPitch)) { intPitch = ap; angleTrusted = false; }
-                // The governor only sees a "fresh" angle while BOTH sensors work and the angle is trusted
-                if (ok && angleTrusted) intBeatMs = millis();
-            }
-        }
+        if (imuReady) qmi.getAccelerometer(acc.x, acc.y, acc.z);   // screen flip only, never the angle
         frameRxPoll();                                    // frame sensor packets (GPIO41)
-        publishAngle();                                   // choose the governor's angle source
+        publishAngle();                                   // the governor's angle + freshness
         vTaskDelayUntil(&last, pdMS_TO_TICKS(IMU_PERIOD_MS));
-    }
-}
-static void imuPauseWait() {                              // explicit handshake instead of a blind delay
-    angleTrusted = false;                                 // rotation during the pause is unknown: only a still resync restores trust
-    imuPause = true;
-    uint32_t t0 = millis();
-    while (!imuPausedAck && millis() - t0 < 100) delay(1);
-}
-void resetGyroLearning() { gyroSignFix = 1.0f; }       // new calibration: back to the physics sign
-static void imuServiceLoop() {                            // called from loop(): UI + log work
-    if (gyroFlippedPending) {
-        gyroFlippedPending = false;
-        toastMessage = "GYRO DIRECTION CORRECTED"; showSaveToast = true; toastTimer = millis();
-        eventLog("IMU: gyro disagreed with accelerometer 25 times -> direction flipped (fix %+d)", (int)gyroSignFix);
     }
 }
 
@@ -1582,6 +1259,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
     if (standTestPct) {
         const char* why = nullptr;
         if (!isfinite(relativePitch) || relativePitch > (standGroundRun ? GND_FRONT_UP_DEG : STAND_FRONT_UP_DEG)) why = "front lifted";
+        else if (millis() - imuBeatMs > IMU_STALE_MS) why = "frame sensor angle lost";
         else if (millis() - standTestStartMs > STAND_MAX_MS) why = "10 min limit";
         else if (throttleBypass) why = "bypass";
         // Grip check = the SMALLEST of the last 3 valid readings (30 ms). Rides 36-38: single noisy ADC
@@ -1738,7 +1416,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
     bool hiNow = (readVoltage >= THROTTLE_ADC_CEIL_V) || (throttleVoltage > THROTTLE_FAULT_HI_V);
     hiCount = hiNow ? (hiCount < 255 ? hiCount + 1 : 255) : 0;
     bool inFault  = hiCount >= 3;                                         // broken throttle ground, ADC saturated, etc.
-    bool imuFault = wheelieGovEnabled && (!imuReady || nowMs - imuBeatMs > IMU_STALE_MS || !isfinite(relativePitch));
+    bool imuFault = wheelieGovEnabled && (nowMs - imuBeatMs > IMU_STALE_MS || !isfinite(relativePitch));   // frame sensor only
     bool fresh    = dacOk && dacLastOkMs && (nowMs - dacLastOkMs < DAC_FRESH_MS);
     static bool lockout = true;
     static uint32_t restSince = 0;
@@ -1752,7 +1430,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
     else if (lockout && restSince && nowMs - restSince > 300) lockout = false;
     uint8_t shown = lockout ? (reason ? reason : 5) : 0;
     if (shown != lastReason) {
-        static const char* const why[] = { "OK: throttle live", "THROTTLE SIGNAL TOO HIGH / ADC SATURATED (wiring fault)", "ANGLE NOT TRUSTED (sensor fault/gap; park 1.5 s to re-settle)",
+        static const char* const why[] = { "OK: throttle live", "THROTTLE SIGNAL TOO HIGH / ADC SATURATED (wiring fault)", "ANGLE NOT TRUSTED (frame sensor missing, not calibrated or not sending)",
                                            "DAC NOT ANSWERING", "MAIN LOOP STALLED or STAND TEST ENDED", "waiting for throttle release" };
         if (shown == 1) eventLog("SAFETY: %s -> throttle held at idle (throttle %.2f V, ADC pin %.2f V)", why[1], throttleVoltage, readVoltage);
         else eventLog("SAFETY: %s%s", why[shown], (shown && shown != 5) ? " -> throttle held at idle" : "");
@@ -1953,6 +1631,7 @@ char    kbBuf[PROF_NAME_LEN] = "";
 uint8_t kbMode = 1;           // 1 save as, 2 rename
 static int kbRenameIdx = -1;
 static void toast(const char* m) { toastMessage = m; showSaveToast = true; toastTimer = millis(); }
+static void auBeep(bool urgent) { if (audioOk()) audioPlay(urgent ? SND_GOV_CUT : SND_TEST); }   // ANGLE TEST cues
 static ActiveWindow backTo[WIN_COUNT];                 // BACK target per page (0 = WIN_FD_SETTINGS is never a
 static bool backInit = false;                          //  valid default, so the table is filled on first use)
 
@@ -2076,6 +1755,63 @@ static bool auBrakeRun() { return auKind() == RK_BRAKE; }
 #define TST_REGEN_SEEN_A (-1.0f)  // battery current at or below this = regen is happening
 static float auStartPct = 0;   // throttle at which the wheel started turning (controller start point)
 static float auRampFrom = 0, auRegenPct = -1; static uint16_t auRegenRpm = 0; static uint32_t auRegenMs = 0;
+// ---- ANGLE TEST (ground mode 3): does acceleration show up as frame tilt? ----
+// Rider on, hands off the throttle, holding the bars. Same arming and safety stops as the ground tests.
+//  1 GENTLE: normal ground ramp to ANG_MPH, then eased off (no regen jolt), coast.
+//  2 BRISK : below ANG_LOW_MPH -> beep, 1 s, then a quick step to the GND_MAX_PCT cap, to the same speed.
+//  3 BRAKE : "BRAKE NOW" + beep at the target; the rider brakes to a stop (expected here, not an abort).
+// Per phase: peak / mean / min frame angle, wheel rpm/s, line current. Verdict: the angle rises with
+// acceleration AND dips under braking -> "ACCELERATION SHOWS AS TILT", else "ANGLE OK".
+#define ANG_MPH            9.0f
+#define ANG_LOW_MPH        3.0f
+#define ANG_READY_MS       1000UL   // beep -> brisk step
+#define ANG_BRISK_PPS      60.0f    // brisk step: start point -> cap in ~0.5 s
+#define ANG_BRISK_LEAD_S   0.3f     // brisk look-ahead: speed climbs fast at the cap, so cut earlier than the gentle 0.1 s
+#define ANG_COAST_MAX      30000UL  // gentle coast must get under ANG_LOW_MPH within this
+#define ANG_RISE_DEG       4.0f     // BRISK peak this far above the resting angle ...
+#define ANG_RISE_MORE_DEG  2.0f     // ... and this far above GENTLE's peak (more push = more "tilt")
+#define ANG_DIP_DEG        2.0f     // braking minimum this far below the resting angle
+enum { ANG_GENTLE, ANG_EASE, ANG_COAST, ANG_READY, ANG_BRISK, ANG_BRAKE };
+enum { AP_GENTLE, AP_COAST, AP_BRISK, AP_BRAKE, AP_N };
+struct AngPh { uint32_t n, t0, t1; float aSum, aMax, aMin, iSum, iMax; uint16_t r0, r1; };
+static AngPh angPh[AP_N];
+static const char* const ANG_PH_NAME[AP_N] = { "GENTLE", "COAST", "BRISK", "BRAKING" };
+static uint8_t angPhase = ANG_GENTLE; static bool angActive = false;
+static uint32_t angT0 = 0, angBrakeSeenMs = 0, angRestN = 0; static float angRestSum = 0;
+static uint16_t angLowRpm = 0;
+uint16_t angleTargetRpm() {                       // ANG_MPH real -> motor rpm; 0 = wheel settings missing or implausible
+    float k = fdMphPerRpm();
+    if (!(k > 0.0f)) return 0;
+    float rpm = ANG_MPH / k;
+    return (rpm >= GND_MIN_TARGET_RPM && rpm <= GND_MAX_TARGET_RPM) ? (uint16_t)lroundf(rpm) : 0;
+}
+static void angBegin(uint8_t k, uint32_t now, uint16_t rpm) {
+    AngPh& p = angPh[k]; memset(&p, 0, sizeof(p));
+    p.t0 = p.t1 = now; p.r0 = p.r1 = rpm; p.aMax = -1e9f; p.aMin = 1e9f;
+}
+static void angSample(uint8_t k, uint32_t now, uint16_t rpm) {
+    AngPh& p = angPh[k]; float a = relPitchNow();
+    if (isfinite(a)) { p.n++; p.aSum += a; if (a > p.aMax) p.aMax = a; if (a < p.aMin) p.aMin = a; p.iSum += fd.lineAmps; if (fd.lineAmps > p.iMax) p.iMax = fd.lineAmps; }
+    p.t1 = now; p.r1 = rpm;
+}
+static float angRest() { return angRestN ? angRestSum / angRestN : 0.0f; }
+static float angRate(uint8_t k) { const AngPh& p = angPh[k]; return p.t1 > p.t0 + 50 ? ((float)p.r1 - p.r0) * 1000.0f / (p.t1 - p.t0) : 0.0f; }
+static float angMean(uint8_t k) { const AngPh& p = angPh[k]; return p.n ? p.aSum / p.n : 0.0f; }
+static void angLogPhase(uint8_t k) {
+    const AngPh& p = angPh[k];
+    if (!p.n) { eventLog("ANGLE TEST: %s: no angle samples", ANG_PH_NAME[k]); return; }
+    eventLog("ANGLE TEST: %s: angle peak %+.1f / mean %+.1f / min %+.1f deg (rest %+.1f), wheel %+.0f rpm/s (%u -> %u rpm in %.1f s), line current mean %.1f / peak %.1f A",
+             ANG_PH_NAME[k], p.aMax, angMean(k), p.aMin, angRest(), angRate(k), p.r0, p.r1, (p.t1 - p.t0) / 1000.0f, p.iSum / p.n, p.iMax);
+}
+static void angPartial(const char* why, bool liftHint = false) {   // test ended early: log what was measured so far
+    if (!angActive) return;
+    angActive = false;
+    uint8_t last = angPhase <= ANG_EASE ? AP_GENTLE : angPhase <= ANG_READY ? AP_COAST : angPhase == ANG_BRISK ? AP_BRISK : AP_BRAKE;
+    for (uint8_t k = 0; k <= last; k++) angLogPhase(k);
+    static const char* const PN[] = { "GENTLE", "EASE", "COAST", "GET READY", "BRISK", "BRAKE" };
+    eventLog("ANGLE TEST: INCOMPLETE (%s) during %s - no verdict%s", why, PN[angPhase],
+             (liftHint && angPhase == ANG_BRISK) ? ". If this was the front-lift stop with the front wheel down, acceleration shows as tilt" : "");
+}
 // ---- results: tests.csv row per run + on-screen averages for the current settings ----
 static const char* const TEST_HDR =
     "mode,kind,run,power_pct,acc,dec,brake_cur,max_brake_cur,brake_cfg,regen_curve,"
@@ -2128,6 +1864,10 @@ bool standAutoRunning() { return auState != AU_IDLE; }
 uint8_t standAutoGround() { return auState == AU_IDLE ? 0 : auGround; }
 uint8_t standAutoRun() { return auState == AU_IDLE ? 0 : auRun; }
 const char* standAutoPhase() {
+    if (auGround == 3 && auState == AU_SPIN) {
+        static const char* const P[] = { "GENTLE", "EASING", "COASTING", "GET READY", "BRISK", "BRAKE NOW!" };
+        return P[angPhase];
+    }
     switch (auState) { case AU_GRIP: return auArmSince ? "STARTING..." : "HANDS OFF THROTTLE"; case AU_SPIN: return "SPIN";
         case AU_STOP: return auBrakeRun() ? (BRAKE_OUT_PIN >= 0 ? "BRAKING" : "SQUEEZE BRAKE!") : (auKind() == RK_RAMP && !standCut) ? "EASING OFF"
                            : (auKind() == RK_DIP && dipIdx < DIP_N) ? "REGEN PULSES" : "COASTING";
@@ -2137,8 +1877,9 @@ static void auBrakeOut(bool on) { if (BRAKE_OUT_PIN >= 0) digitalWrite(BRAKE_OUT
 void standAutoStop(const char* why) {
     if (auState == AU_IDLE) return;
     standCut = true; standDrivePct = 0; standTestPct = 0; auBrakeOut(false); guardLatch = true; auState = AU_IDLE;
-    eventLog("%s: ABORTED%s (%s) - output idle", auGround ? "GROUND TEST" : "AUTO TEST", auGround ? "" : " at a run", why);
-    toast(auGround ? "GROUND TEST STOPPED" : "AUTO TEST STOPPED");
+    eventLog("%s: ABORTED%s (%s) - output idle", auGround == 3 ? "ANGLE TEST" : auGround ? "GROUND TEST" : "AUTO TEST", auGround ? "" : " at a run", why);
+    angPartial(why);
+    toast(auGround == 3 ? "ANGLE TEST STOPPED" : auGround ? "GROUND TEST STOPPED" : "AUTO TEST STOPPED");
 }
 // Data link problem while the dash is driving: the RIDER is fine, only the dash's eyes are gone. Instead of
 // snapping to idle (that would trigger release regen = a braking jolt on the ground), drop to just under
@@ -2150,7 +1891,7 @@ void standAutoSoftStop(const char* why) {
     strncpy(auSoftWhy, why, sizeof(auSoftWhy) - 1);
     auSoftFrom = fminf(standDrivePct, fmaxf(auStartPct - 0.3f, 0.0f)); standDrivePct = auSoftFrom;
     auSoftMs = millis(); auState = AU_SOFT;
-    eventLog("%s: %s - easing off (no regen jolt)", auGround ? "GROUND TEST" : "AUTO TEST", why);
+    eventLog("%s: %s - easing off (no regen jolt)", auGround == 3 ? "ANGLE TEST" : auGround ? "GROUND TEST" : "AUTO TEST", why);
 }
 void standAutoStart(uint8_t ground) {
     if (BRAKE_OUT_PIN >= 0) { pinMode(BRAKE_OUT_PIN, OUTPUT); auBrakeOut(false); }
@@ -2159,14 +1900,20 @@ void standAutoStart(uint8_t ground) {
     standCut = true;                                          // idle FIRST, then arm the power level
     standBeatMs = millis();
     standTestPct = ground ? GND_MAX_PCT : standSelPct;
-    auTargetRpm = ground ? standSelGndRpmGet() : STAND_PRESETS[standPresetIdx].standRpm;
+    auTargetRpm = ground == 3 ? angleTargetRpm() : ground ? standSelGndRpmGet() : STAND_PRESETS[standPresetIdx].standRpm;
+    angActive = false; angPhase = ANG_GENTLE; angRestN = 0; angRestSum = 0; memset(angPh, 0, sizeof(angPh));
+    angLowRpm = auTargetRpm ? (uint16_t)lroundf(auTargetRpm * (ANG_LOW_MPH / ANG_MPH)) : 0;
     auRefRpm = ground ? AUTO_REF_RPM_GND : AUTO_REF_RPM_STAND;
     auArmSince = 0;
     standTestStartMs = millis();
     auPctRun = standTestPct;
     auRun = 1; auState = AU_GRIP; auT0 = millis(); memset(auSum, 0, sizeof(auSum));
     logStart(true);                                           // always capture a ride file for a test (no-op if already recording)
-    if (ground) {
+    if (ground == 3) {
+        eventLog("ANGLE TEST: START gentle then brisk to %u rpm (~%.0f mph), max %u%% throttle, then BRAKE NOW (rider on, hands off the throttle)",
+                 auTargetRpm, auTargetRpm * fdMphPerRpm(), standTestPct);
+        toast("ANGLE TEST: HANDS OFF THROTTLE, HOLD BARS. GENTLE RUN, BEEP, BRISK RUN, THEN BRAKE NOW");
+    } else if (ground) {
         eventLog("GROUND TEST: START %s, target %u rpm (~%.0f mph), max %u%% throttle (rider on, hands off the throttle)",
                  ground == 2 ? "EASE (no regen)" : "REGEN (snap to idle)", auTargetRpm, auTargetRpm * fdMphPerRpm(), standTestPct);
         toast(ground == 2 ? "GROUND EASE: HANDS OFF THROTTLE, HOLD BARS. DASH EASES OFF (NO REGEN). BRAKE = KILL"
@@ -2177,12 +1924,106 @@ void standAutoStart(uint8_t ground) {
         toast("AUTO TEST: WHEEL OFF GROUND. HANDS OFF THE THROTTLE. BRAKE OR STOP = KILL");
     }
 }
+// ANGLE TEST phases after arming (auState stays AU_SPIN; the common checks in standAutoTick ran first:
+// link, rpm stale, brake while driving, relay; hands-off was checked by the caller).
+static void angleTick(uint32_t now, uint16_t rpm, bool brk) {
+    if (rpm != auRpmPrev) {                                           // rpm rise rate for the look-ahead
+        float dts = (now - auRpmPrevMs) / 1000.0f;
+        if (dts > 0.05f) auRpmRate = (rpm - (float)auRpmPrev) / dts;
+        auRpmPrev = rpm; auRpmPrevMs = now;
+    }
+    if (rpm > auPeakRpm) auPeakRpm = rpm;
+    if (!standCut && !relayOn) { standAutoStop("relay dropped (DAC writes stale)"); return; }
+    float dtc = (now - auLastCtl) / 1000.0f; auLastCtl = now;
+    float lead = fmaxf(auRpmRate, 0.0f) * 0.1f;                       // same 0.1 s look-ahead as the ground tests
+    switch (angPhase) {
+    case ANG_GENTLE: {                                                // normal ground ramp
+        angSample(AP_GENTLE, now, rpm);
+        if (rpm < TST_MOVE_RPM) auDrive += TST_RAMP_PPS * dtc; else auDrive += GND_RAMP_SLOW * dtc;
+        auDrive = fminf(fmaxf(auDrive, 0.0f), (float)standTestPct);
+        standDrivePct = auDrive;
+        if (rpm >= TST_MOVE_RPM && !auHolding) { auHolding = true; auStartPct = auDrive; eventLog("ANGLE TEST: wheel started turning at %.1f%% throttle", auDrive); }
+        bool reached = rpm + lead >= auTargetRpm, over = rpm > auTargetRpm * 1.6f, slow = now - auT0 >= TST_MAX_MS;
+        if (reached || over || slow) {
+            if (!reached) eventLog("ANGLE TEST: GENTLE %s at %u rpm", over ? "overspeed" : "target not reached in 14 s", rpm);
+            auRampFrom = fminf(auDrive, fmaxf(auStartPct - 0.3f, 0.0f)); // just under the start point: no push, no regen
+            standDrivePct = auRampFrom; angPhase = ANG_EASE; angT0 = now;
+        }
+        break; }
+    case ANG_EASE: {                                                  // ease to zero over 3 s (no regen jolt)
+        uint32_t te = now - angT0;
+        if (rpm > auTargetRpm * 1.35f || te >= TST_RAMPDOWN_MS) {
+            standDrivePct = 0; standCut = true; angPhase = ANG_COAST; angT0 = now; angBegin(AP_COAST, now, rpm);
+            if (te < TST_RAMPDOWN_MS) eventLog("ANGLE TEST: ease snapped to idle - speed %u rpm passed 1.35x target", rpm);
+        } else standDrivePct = auRampFrom * (1.0f - te / (float)TST_RAMPDOWN_MS);
+        break; }
+    case ANG_COAST:                                                   // rolling at idle until under ANG_LOW_MPH
+        standCut = true;
+        if (brk) { standAutoStop("brake lever squeezed before the brisk run"); return; }
+        angSample(AP_COAST, now, rpm);
+        if (rpm < angLowRpm) { angPhase = ANG_READY; angT0 = now; auBeep(false); toast("ANGLE TEST: BRISK RUN IN 1 s - HOLD ON"); }
+        else if (now - angT0 > ANG_COAST_MAX) { standAutoStop("never slowed under 3 mph after the gentle run"); return; }
+        break;
+    case ANG_READY:
+        standCut = true;
+        if (brk) { standAutoStop("brake lever squeezed before the brisk run"); return; }
+        if (now - angT0 >= ANG_READY_MS) {
+            angPhase = ANG_BRISK; auT0 = now; auSteadySince = 0; auRpmRate = 0;
+            auDrive = fmaxf(auStartPct - 0.3f, 0.0f); standDrivePct = auDrive; standCut = false;
+            angBegin(AP_BRISK, now, rpm);
+            eventLog("ANGLE TEST: BRISK run from %u rpm (step to %u%%)", rpm, standTestPct);
+        }
+        break;
+    case ANG_BRISK: {                                                 // quick step to the cap, same target speed
+        angSample(AP_BRISK, now, rpm);
+        auDrive = fminf(auDrive + ANG_BRISK_PPS * dtc, (float)standTestPct);
+        standDrivePct = auDrive;
+        lead = fmaxf(auRpmRate, 0.0f) * ANG_BRISK_LEAD_S;
+        bool reached = rpm + lead >= auTargetRpm, over = rpm > auTargetRpm * 1.6f, slow = now - auT0 >= TST_MAX_MS;
+        if (reached || over || slow) {
+            if (!reached) eventLog("ANGLE TEST: BRISK %s at %u rpm", over ? "overspeed" : "target not reached in 14 s", rpm);
+            standDrivePct = 0; standCut = true;                       // idle; the rider brakes
+            angPhase = ANG_BRAKE; angT0 = now; angBrakeSeenMs = 0; auBelowMs = 0;
+            angBegin(AP_BRAKE, now, rpm);
+            auBeep(true); toast("BRAKE NOW!");
+            eventLog("ANGLE TEST: BRAKE NOW at %u rpm", rpm);
+        }
+        break; }
+    case ANG_BRAKE: {                                                 // braking is EXPECTED here
+        standCut = true;
+        if (brk && !angBrakeSeenMs) angBrakeSeenMs = now;
+        if (!auBelowMs) angSample(AP_BRAKE, now, rpm);                // until the wheel stops: min angle + deceleration
+        if (rpm < AUTO_STOP_RPM) { if (!auBelowMs) auBelowMs = now; } else auBelowMs = 0;
+        bool stopped = auBelowMs && now - auBelowMs >= AUTO_STOP_HOLD;
+        bool timeout = now - angT0 > GND_STOP_MAX;
+        if (!stopped && !timeout) break;
+        angActive = false;
+        for (uint8_t k = 0; k < AP_N; k++) angLogPhase(k);
+        float rest = angRest();
+        const AngPh &G = angPh[AP_GENTLE], &B = angPh[AP_BRISK], &K = angPh[AP_BRAKE];
+        bool rise = B.n && G.n && B.aMax - rest >= ANG_RISE_DEG && B.aMax >= G.aMax + ANG_RISE_MORE_DEG;
+        bool dip  = K.n && K.aMin - rest <= -ANG_DIP_DEG;
+        const char* verdict = (rise && dip) ? "ACCELERATION SHOWS AS TILT" : "ANGLE OK";
+        char brk2[40] = "";
+        if (angBrakeSeenMs) snprintf(brk2, sizeof(brk2), ", brake +%.2f s", (angBrakeSeenMs - angT0) / 1000.0f);
+        else strcpy(brk2, ", BRAKE NEVER SEEN");
+        eventLog("ANGLE TEST RESULT: rest %+.1f | GENTLE peak %+.1f at %+.0f rpm/s | BRISK peak %+.1f at %+.0f rpm/s | BRAKING min %+.1f at %+.0f rpm/s%s%s -> %s",
+                 rest, G.n ? G.aMax : 0.0f, angRate(AP_GENTLE), B.n ? B.aMax : 0.0f, angRate(AP_BRISK), K.n ? K.aMin : 0.0f, angRate(AP_BRAKE),
+                 brk2, stopped ? "" : ", NOT STOPPED (40 s)", verdict);
+        snprintf(auResult, sizeof(auResult), "ANGLE: GENTLE %+.1f  BRISK %+.1f  BRAKE %+.1f DEG -> %s",
+                 G.n ? G.aMax - rest : 0.0f, B.n ? B.aMax - rest : 0.0f, K.n ? K.aMin - rest : 0.0f, verdict);
+        standCut = true; standTestPct = 0; auState = AU_IDLE; guardLatch = true;
+        toast(auResult);
+        break; }
+    }
+}
 void standAutoTick() {
     if (auState == AU_IDLE) return;
     uint32_t now = millis();
     standBeatMs = now;
     if (!standTestPct) { auState = AU_IDLE; auBrakeOut(false); standCut = true; guardLatch = true;           // throttle task killed it (lift/bypass/limit)
-        eventLog("AUTO TEST: ABORTED at run %u (stand test switched off)", auRun); return; }
+        eventLog("AUTO TEST: ABORTED at run %u (stand test switched off)", auRun);
+        angPartial("stopped by the throttle loop: see the STAND TEST: OFF line", true); return; }
     bool driving = !standCut;                                         // the dash is commanding test throttle right now
     if (auState == AU_SOFT) {                                         // soft stop: ease to zero WITHOUT a snap (no regen jolt)
         if (standGripPos >= STAND_HANDS_OFF || fdCfg.brake) { standAutoStop(standGripPos >= STAND_HANDS_OFF ? "rider twisted the throttle" : "brake lever squeezed"); return; }
@@ -2201,20 +2042,24 @@ void standAutoTick() {
     switch (auState) {
     case AU_GRIP:                                                    // WAIT: hands off + wheel stopped for 2 s -> spin
         standCut = true;
-        if (handsOff && !brk && rpm < AUTO_STOP_RPM && relayOn) { if (!auArmSince) auArmSince = now; }
+        if (handsOff && !brk && rpm < AUTO_STOP_RPM && relayOn) { if (!auArmSince) { auArmSince = now; angRestN = 0; angRestSum = 0; } }
         else auArmSince = 0;
+        if (auArmSince) { float a = relPitchNow(); if (isfinite(a)) { angRestSum += a; angRestN++; } }   // resting angle (ANGLE TEST baseline)
         if (auArmSince && now - auArmSince >= AUTO_ARM_MS) {
             auArmSince = 0; auRpmPrev = rpm; auRpmPrevMs = now; auRpmRate = 0; auCutWhy[0] = 0;
             auDrive = 0; auHoldI = 0; auHolding = false; auSteadySince = 0; auLastCtl = now; standDrivePct = 0;
             standCut = false; auState = AU_SPIN; auT0 = now; auPeakRpm = 0;
             auV0 = auVMax = fd.batteryVoltage; auIMin = auIMax = fd.lineAmps;
             auMphPeak = 0; auMiles = 0; auLastMs = now;
-            if (auGround) eventLog("GROUND TEST: %s - SPIN (max %u%%)", auGround == 2 ? "EASE (no regen)" : "REGEN (snap to idle)", standTestPct);
+            if (auGround == 3) { angActive = true; angPhase = ANG_GENTLE; angBegin(AP_GENTLE, now, rpm);
+                                 eventLog("ANGLE TEST: GENTLE run (resting angle %+.1f deg)", angRest()); }
+            else if (auGround) eventLog("GROUND TEST: %s - SPIN (max %u%%)", auGround == 2 ? "EASE (no regen)" : "REGEN (snap to idle)", standTestPct);
             else eventLog("AUTO TEST: run %u/%u %s - SPIN (max %u%%)", auRun, AUTO_RUNS, auKindName(), standTestPct);
         } else if (now - auT0 > AUTO_GRIP_WAIT) standAutoStop(!handsOff ? "throttle not released" : brk ? "brake held" : rpm >= AUTO_STOP_RPM ? "wheel never stopped before the next spin" : "relay not on");
         break;
     case AU_SPIN: {
         if (!handsOff) { standAutoStop("rider twisted the throttle"); return; }
+        if (auGround == 3) { angleTick(now, rpm, brk); return; }
         if (rpm != auRpmPrev) {                                       // new rpm sample: update the rise rate
             float dts = (now - auRpmPrevMs) / 1000.0f;
             if (dts > 0.05f) auRpmRate = (rpm - (float)auRpmPrev) / dts;
@@ -2553,21 +2398,23 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             tapRequireLift = true;
             if (standAutoRunning()) { standAutoStop("stopped by rider"); return; }
             if (govMode != GOV_MODE_LIMIT) return;
+            if (!angleFresh()) { eventLog("AUTO TEST: refused - no frame-sensor angle"); toast("AUTO TEST: NO FRAME SENSOR ANGLE"); return; }
             if (throttleBypass || relPitchNow() > STAND_FRONT_UP_DEG) { toast("AUTO TEST: FRONT MUST BE DOWN, NO BYPASS"); return; }
             if (!fd.commsActive) { eventLog("AUTO TEST: refused - controller link off (no rpm)"); toast("NO CONTROLLER LINK: TURN ON CTRL BT (LINK SCREEN) FIRST"); return; }
             standAutoStart(0);
             return;
         }
-        if (tx == 250 && (ty == 120 || ty == 140)) {                    // GROUND REGEN (120) / GROUND EASE (140): one run per tap
+        if (tx == 250 && (ty == 120 || ty == 140 || ty == 160)) {       // GROUND REGEN (120) / GROUND EASE (140) / ANGLE TEST (160): one run per tap
             tapRequireLift = true;
             if (standAutoRunning()) { standAutoStop("stopped by rider"); return; }
             if (govMode != GOV_MODE_LIMIT) return;
+            if (!angleFresh()) { eventLog("GROUND TEST: refused - no frame-sensor angle"); toast("GROUND TEST: NO FRAME SENSOR ANGLE"); return; }
             if (throttleBypass || relPitchNow() > STAND_FRONT_UP_DEG) { toast("GROUND TEST: FRONT MUST BE DOWN, NO BYPASS"); return; }
             if (!fd.commsActive) { eventLog("GROUND TEST: refused - controller link off (no rpm)"); toast("NO CONTROLLER LINK: TURN ON CTRL BT (LINK SCREEN) FIRST"); return; }
             if (fd.motorRPM >= AUTO_STOP_RPM) { toast("GROUND TEST: COME TO A STOP FIRST"); return; }
-            if (!standSelGndRpmGet()) { eventLog("GROUND TEST: refused - no plausible wheel settings from the controller (%.4f mph/rpm)", fdMphPerRpm());
+            if (!(ty == 160 ? angleTargetRpm() : standSelGndRpmGet())) { eventLog("GROUND TEST: refused - no plausible wheel settings from the controller (%.4f mph/rpm)", fdMphPerRpm());
                                         toast("GROUND TEST: NO WHEEL SIZE FROM CONTROLLER - CHECK TIRE / RATIO IN THE APP"); return; }
-            standAutoStart(ty == 120 ? 1 : 2);
+            standAutoStart(ty == 120 ? 1 : ty == 140 ? 2 : 3);
             return;
         }
         if (tx == 250 && ty == 80) {                                    // STAND TEST: OFF -> 25 -> 50 -> 75 -> OFF (LIMIT mode only)
@@ -2615,10 +2462,10 @@ static void handleTapInner(int16_t tx, int16_t ty) {
         if (tx >= 98 && tx <= 190 && ty >= 114) {        // CALIB: open pitch tune with step 1 armed
             tapRequireLift = true;
             editPitchCut = targetPitchCut; editGovEnabled = wheelieGovEnabled;
-            calStep = imuReady ? 1 : 0; pitchTuneReturn = WIN_WHEELIE; currentWindow = WIN_PITCH_TUNE;
-            toastMessage = imuReady ? "BIKE LEVEL, THEN TAP" : "IMU NOT FOUND"; showSaveToast = true; toastTimer = millis(); return;
+            calStep = extSeen ? 1 : 0; pitchTuneReturn = WIN_WHEELIE; currentWindow = WIN_PITCH_TUNE;
+            toastMessage = extSeen ? "BIKE LEVEL, THEN TAP" : "NO FRAME SENSOR"; showSaveToast = true; toastTimer = millis(); return;
         }
-        if (tx <= 96 && ty >= 114) { toastMessage = imuReady ? zeroHandlebarAngle() : "IMU NOT FOUND"; showSaveToast = true; toastTimer = millis(); return; }
+        if (tx <= 96 && ty >= 114) { toastMessage = zeroAngle(); showSaveToast = true; toastTimer = millis(); return; }
     } else if (currentWindow == WIN_PITCH_TUNE) {
         if (ty >= 48 && ty <= 100) {
             if (calStep != 0 && tx < 400) return;               // top row is the calibration guide right now
@@ -2635,7 +2482,7 @@ static void handleTapInner(int16_t tx, int16_t ty) {
         if (ty >= 104 && ty <= 156) {
             if (tx >= 20 && tx <= 210) {
                 tapRequireLift = true;                   // one action per finger press (no auto-repeat)
-                if (!imuReady) { toastMessage = "IMU NOT FOUND"; showSaveToast = true; toastTimer = millis(); return; }
+                if (!extSeen) { toastMessage = "NO FRAME SENSOR"; showSaveToast = true; toastTimer = millis(); return; }
                 if (calStep == 0) {                      // tap 1: arm step 1, sample nothing yet
                     calStep = 1; calDoneAt = 0;
                     toastMessage = "STEP 1: BIKE LEVEL, THEN TAP";
@@ -2647,18 +2494,7 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             if (tx >= 220 && tx <= 310) {
                 tapRequireLift = true;
                 if (calStep != 0) { calStep = 0; toastMessage = "CALIBRATION CANCELLED"; showSaveToast = true; toastTimer = millis(); return; }
-                toastMessage = imuReady ? zeroHandlebarAngle() : "IMU NOT FOUND"; showSaveToast = true; toastTimer = millis(); return;
-            }
-            if (tx >= 512 && tx <= 620) {
-                tapRequireLift = true;                   // auto-repeat used to flip it twice
-                if (angleSourceState() != 0 || calStep != 0) return;   // button hidden: only for an uncalibrated dash sensor
-                if (pitchCalibrated) {                   // 3D: direction comes from CALIBRATE; a flip would
-                    pitchSign = 1.0f;                    // make the governor blind to real wheelies
-                    toastMessage = "NOT NEEDED: 3D CAL SETS DIRECTION"; showSaveToast = true; toastTimer = millis(); return;
-                }
-                pitchSign = -pitchSign;
-                prefs.begin("gov", false); prefs.putFloat("psign", pitchSign); prefs.end();
-                toastMessage = "TILT DIRECTION FLIPPED"; showSaveToast = true; toastTimer = millis(); return;
+                toastMessage = zeroAngle(); showSaveToast = true; toastTimer = millis(); return;
             }
         }
     } else if (currentWindow == WIN_KEYPAD) {
@@ -3056,8 +2892,6 @@ void setup() {
     bootStep("ui built");
 
     prefs.begin("gov", true);
-    pitchOffset    = prefs.getFloat("off1d", 0.0f);   // new key: old wrong-sign offset ignored
-    pitchSign      = prefs.getFloat("psign", 1.0f) < 0 ? -1.0f : 1.0f;
     targetPitchCut = constrain(prefs.getFloat("cut_ang", 26.0f), CUT_MIN, CUT_MAX);
     wheelieGovEnabled = prefs.getBool("enabled", false);
     govMode = prefs.getUChar("mode", GOV_MODE_LIMIT) == GOV_MODE_HOLD ? GOV_MODE_HOLD : GOV_MODE_LIMIT;
@@ -3066,16 +2900,6 @@ void setup() {
     screenMode  = prefs.getUChar("scr_mode", SCR_AUTO) % SCR_MODE_COUNT;
     flipRefSign = prefs.getFloat("scr_ref", 1.0f) < 0 ? -1.0f : 1.0f;
     
-    pitchCalibrated = prefs.getBool("cal", false);
-    if (pitchCalibrated) {
-        if (prefs.getBytes("g0", g0, sizeof(g0)) != sizeof(g0) ||
-            prefs.getBytes("nax", nAx, sizeof(nAx)) != sizeof(nAx)) {
-            pitchCalibrated = false;
-        }
-    }
-    if (pitchCalibrated) pitchSign = 1.0f;               // FLIP is a 1D-only tool
-    if (!pitchCalibrated || prefs.getBytes("g0cal", g0cal, sizeof(g0cal)) != sizeof(g0cal))
-        for (int i = 0; i < 3; i++) g0cal[i] = g0[i];     // older calibration: use the saved level
     extCalibrated = prefs.getBool("xcal", false) &&
                     prefs.getBytes("xg0", extG0, sizeof(extG0)) == sizeof(extG0) &&
                     prefs.getBytes("xnax", extNAx, sizeof(extNAx)) == sizeof(extNAx);
@@ -3139,19 +2963,13 @@ void setup() {
     if (qmi.begin(Wire, QMI8658_H_SLAVE_ADDRESS, -1, -1) ||
         qmi.begin(Wire, QMI8658_L_SLAVE_ADDRESS, -1, -1)) {
         qmi.configAccelerometer(SensorQMI8658::ACC_RANGE_4G, SensorQMI8658::ACC_ODR_1000Hz, SensorQMI8658::LPF_MODE_0);
-        qmi.configGyroscope(SensorQMI8658::GYR_RANGE_1024DPS, SensorQMI8658::GYR_ODR_896_8Hz, SensorQMI8658::LPF_MODE_3);
-        qmi.enableGyroscope();
-        qmi.enableAccelerometer();
+        qmi.enableAccelerometer();                        // dash IMU: screen flip only (never the governor angle)
         imuReady = true;
-        delay(50);
-        gyroMeasureBias(150);                             // dash boots with the bike parked
-        if (qmi.getAccelerometer(acc.x, acc.y, acc.z)) intPitch = calculateInstantPitch();
-        xTaskCreatePinnedToCore(imuTask, "imu", 4096, nullptr, 8, nullptr, 0);
     }
-
-    imuResync = true;                                     // imuTask snaps to the current angle
+    // Frame-sensor task runs even if the dash IMU is missing: it is the governor's only angle source.
+    startTask(imuTask, "imu", 4096, 8, 0);               // fails -> govOffline (startTask)
     lastMicros = micros();
-    bootStep(imuReady ? "imu ok -> run" : "imu FAIL -> run");
+    bootStep(imuReady ? "dash imu ok (screen flip) -> run" : "dash imu FAIL (screen flip off) -> run");
 
     // ---- REDLINE LABS / SPOTTER splash (DAC already held at idle by dacSafeInit) ----
     uiShowSplash();
@@ -3225,32 +3043,23 @@ void loop() {
         holdSecs = dur / 1000.0f;
         if (!tareCompleted && dur >= 2000) { 
             isZeroing = true;
-            toastMessage = imuReady ? zeroHandlebarAngle() : "IMU NOT FOUND"; showSaveToast = true; toastTimer = millis();
+            toastMessage = zeroAngle(); showSaveToast = true; toastTimer = millis();
             tareCompleted = true;
         }
     } else { bootPressStart = 0; tareCompleted = false; }
 
     CRUMB(2);
-    if (imuReady) updateScreenFlip();                    // angle itself is computed in imuTask
-    imuServiceLoop();
-    float relativePitch = relPitchNow();                 // + = wheelie direction (frame sensor if present)
+    if (imuReady) updateScreenFlip();                    // dash IMU: screen flip only
+    float relativePitch = relPitchNow();                 // + = wheelie direction (frame sensor only)
     frameLinkTick();
-    {   // frame sensor health + cross-check log (dash IMU vs frame sensor)
-        static uint32_t lastChk = 0, disagreeSince = 0, lastDisLog = 0, lastStatLog = 0, statBad = 0;
+    {   // frame sensor health log
+        static uint32_t lastChk = 0, lastStatLog = 0, statBad = 0;
         static bool wasFresh = false;
         uint32_t now = millis();
         if (extSeen && now - lastChk > 100) {
             lastChk = now;
             bool fresh = now - extLastMs < FRAME_STALE_MS;
             if (fresh != wasFresh) { eventLog(fresh ? "FRAME SENSOR: sending again" : "FRAME SENSOR: LOST (no valid packets %u ms)", (unsigned)(now - extLastMs)); wasFresh = fresh; }
-            if (fresh && extCalibrated && pitchCalibrated) {
-                float d = fabsf(relativePitch - intPitch);
-                if (d > 15.0f) { if (!disagreeSince) disagreeSince = now; } else disagreeSince = 0;
-                if (disagreeSince && now - disagreeSince > 1000 && now - lastDisLog > 10000) {
-                    lastDisLog = now;
-                    eventLog("CROSS-CHECK: frame %.1f deg vs dash IMU %.1f deg for >1 s (logged only)", relativePitch, intPitch);
-                }
-            }
             uint32_t bad = extBadSum + extJumps;
             if (bad != statBad && now - lastStatLog > 10000) {
                 lastStatLog = now; statBad = bad;

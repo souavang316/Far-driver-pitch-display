@@ -28,6 +28,8 @@ static float fdMphPerRpm() { return 0.0062f; }   // real bike: 2.50-10 tire, 65/
 #define GND_RAMP_SLOW 2.5f
 static uint8_t standPresetIdx = 0;
 #define standSelPct (STAND_PRESETS[standPresetIdx].pct)
+static float simPitch=0; static float relPitchNow(){ return simPitch; }   // frame-sensor angle (ANGLE TEST)
+static int beeps=0; static void auBeep(bool){ beeps++; }
 #include "auto.inc"
 // wheel on a stand: torque-mode controller. rpm samples reach the dash only every 220 ms (BLE)
 static float rpmF=0; static uint32_t lastSample=0; static float riderGrip=0; static bool squeeze=true;

@@ -79,6 +79,7 @@
    after release + twist: 2.02 V (normal throttle)
    loop() never cuts (stalled): power lasted 800 ms, standCut now 1
    front lifts 6 deg: test off, out 0.85 V
+   frame-sensor angle stops updating: test off, out 0.85 V
 7. Random torture: 200k steps, output must never exceed the rider's own request
    violations while relay on: 0
    steps on the STOCK path (DAC dead, governor bypassed): 0 of 200000
@@ -200,6 +201,30 @@ G9. Target unreachable (very weak push / uphill) -> cut at 14 s, throttle never 
 G10. Relay drops mid-spin -> stop
 G11. STAND x8 with a wheel in the air (fast, light): all 8 runs complete, no stray throttle between runs
    finished 1 in 128 s, stray throttle ticks 0 (AUTO TEST: STAND AVG FROM 1000 RPM: COAST 0.7s (x3) | RAMP 2.6s 0.0A (x1) | DIP 0.9s)
+A1. ANGLE TEST, good frame sensor, 200 random bikes: every run ends with a verdict, all ANGLE OK, throttle never over 35%
+   target 1452 rpm: unfinished 0, no verdict 0, false TILT 0, wrong beep count 0, throttle over 35%: 0, top speed max 1.29x target, longest 37.9 s
+A2. ANGLE TEST, sensor reads acceleration as tilt (20 deg per g): verdict ACCELERATION SHOWS AS TILT
+     [17747.15s] ANGLE TEST: START gentle then brisk to 1452 rpm (~9 mph), max 35% throttle, then BRAKE NOW (rider on, hands off the throttle)
+     [17749.16s] ANGLE TEST: GENTLE run (resting angle +0.0 deg)
+     [17753.71s] ANGLE TEST: wheel started turning at 9.1% throttle
+     [17774.51s] ANGLE TEST: BRISK run from 437 rpm (step to 35%)
+     [17775.71s] ANGLE TEST: BRAKE NOW at 1194 rpm
+     [17778.69s] ANGLE TEST: GENTLE: angle peak +2.5 / mean +0.9 / min -0.2 deg (rest +0.0), wheel +159 rpm/s (0 -> 1462 rpm in 9.2 s), line current mean 3.4 / peak 8.6 A
+     [17778.69s] ANGLE TEST: COAST: angle peak -0.1 / mean -0.4 / min -0.7 deg (rest +0.0), wheel -76 rpm/s (1406 -> 483 rpm in 12.2 s), line current mean 0.0 / peak 0.0 A
+     [17778.69s] ANGLE TEST: BRISK: angle peak +5.1 / mean +3.6 / min -0.3 deg (rest +0.0), wheel +631 rpm/s (437 -> 1194 rpm in 1.2 s), line current mean 11.7 / peak 16.0 A
+     [17778.69s] ANGLE TEST: BRAKING: angle peak +3.5 / mean -3.4 / min -4.8 deg (rest +0.0), wheel -603 rpm/s (1194 -> 0 rpm in 2.0 s), line current mean -0.9 / peak 0.0 A
+     [17778.69s] ANGLE TEST RESULT: rest +0.0 | GENTLE peak +2.5 at +159 rpm/s | BRISK peak +5.1 at +631 rpm/s | BRAKING min -4.8 at -603 rpm/s, brake +0.44 s -> ACCELERATION SHOWS AS TILT
+A3. Same bike, good sensor: verdict ANGLE OK
+   ANGLE TEST RESULT: rest -0.0 | GENTLE peak +0.2 at +159 rpm/s | BRISK peak +0.2 at +631 rpm/s | BRAKING min -0.2 at -603 rpm/s, brake +0.44 s -> ANGLE OK
+A4. Big artifact (40 deg per g): front-lift stop (8 deg) during BRISK -> test ends, INCOMPLETE logged, throttle never over 35%
+   lift stops 1, ANGLE TEST: INCOMPLETE (stopped by the throttle loop: see the STAND TEST: OFF line) during BRISK - no verdict. If this was the front-lift stop with the front wheel down, acceleration shows as tilt
+A5. Brake squeezed while coasting after the gentle run -> stop, no brisk throttle afterwards
+   ended 1, max test throttle after 0.0% (ANGLE TEST: INCOMPLETE (brake lever squeezed before the brisk run) during COAST - no verdict)
+A6. Brake squeezed during the gentle run -> stop (brake = kill before BRAKE NOW)
+A7. Rider twists the throttle during BRISK -> stop
+A8. Controller link lost during BRISK -> soft ease-out (no snap, no regen jolt)
+   ended after 1.51 s, throttle rose 0, regen jolt 0 (ANGLE TEST: INCOMPLETE (controller link lost - cannot see rpm) during BRISK - no verdict)
+A9. STOP tapped while waiting for the brisk run -> stop
 
 ALL CHECKS PASSED
 P1. Normal pop: rider pins it, rolls off at 20 deg, front coasts up to ~27 deg, lands

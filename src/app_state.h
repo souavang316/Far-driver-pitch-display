@@ -114,9 +114,7 @@ extern int fdCurveSel;                 // selected point on a curve page
 #define FD_TILE_BACKUP (CAT_COUNT + 1)
 extern ActiveWindow currentWindow;
 
-extern float   pitchAngle, pitchOffset;
-extern bool    pitchCalibrated;
-extern float   pitchSign;        // +1 / -1 (FLIP)
+extern float   pitchAngle;       // frame-sensor angle (the only angle source)
 extern uint8_t calStep;
 
 extern uint8_t keyTarget;
