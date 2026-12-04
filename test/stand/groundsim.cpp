@@ -33,13 +33,14 @@ static uint8_t standPresetIdx = 1;
 #define standSelPct (STAND_PRESETS[standPresetIdx].pct)
 static float simPitch=0; static float relPitchNow(){ return simPitch; }   // frame-sensor angle (ANGLE TEST)
 static int beeps=0; static void auBeep(bool){ beeps++; }
+#include "../../src/accel_tilt.cpp"   // wheel-acceleration tilt model (ANGLE TEST verdict)
 #include "auto.inc"
 // ---- plant ----
 struct Plant { float start, gain, lag, drag0, drag1, regen, brakeDec; } P;
 static float rpmF=0, eff=0, prevCmd=0; static bool regenOn=false, brakeHeld=false, e2Stop=false; static uint32_t lastE2=0;
 static float maxDrive=0, maxRpm=0;
 // frame-sensor model for the ANGLE TEST: angle = artDegPerG x longitudinal acceleration (0 = a perfect sensor) + noise
-static float artDegPerG=0, noiseDeg=0; static std::mt19937 nrng(5); static bool riderBrakes=false; static uint32_t brakeNowAt=0; static int liftStops=0;
+static float artDegPerG=0, artTau=3.5f, simArt=0, noiseDeg=0; static std::mt19937 nrng(5); static bool riderBrakes=false; static uint32_t brakeNowAt=0; static int liftStops=0;
 static void step(){
   nowMs+=10; standBeatMs=standBeatMs; 
   float cmd = (standTestPct && !standCut) ? fminf(fmaxf(standDrivePct,0.f),(float)standTestPct) : -1.f;   // -1 = idle 0.60 V
@@ -52,20 +53,22 @@ static void step(){
   float acc = eff*P.gain - (rpmF>0 ? P.drag0+P.drag1*rpmF : 0) - (regenOn&&rpmF>50 ? P.regen:0) - (brakeHeld&&rpmF>0 ? P.brakeDec:0);
   rpmF += acc*0.01f; if(rpmF<0) rpmF=0; if(rpmF>maxRpm) maxRpm=rpmF;
   { float aG = (rpmF>0 ? acc : 0)*0.0062f*0.44704f/9.81f;                 // rpm/s -> mph/s -> m/s^2 -> g
-    std::uniform_real_distribution<float> N(-1,1); simPitch = artDegPerG*aG + (noiseDeg>0 ? noiseDeg*N(nrng) : 0.f);
+    simArt += (artDegPerG*aG - simArt)*0.01f/(artTau+0.01f);           // ride 53: the false tilt builds up over ~3.5 s
+    std::uniform_real_distribution<float> N(-1,1); simPitch = simArt + (noiseDeg>0 ? noiseDeg*N(nrng) : 0.f);
     if (standTestPct && standGroundRun && simPitch > 8.0f) { standTestPct=0; standCut=true; guardLatch=true; liftStops++; }   // throttle loop: front-lift stop (GND 8 deg)
     if (riderBrakes) { if (auGround==3 && auState==AU_SPIN && angPhase==ANG_BRAKE) { if(!brakeNowAt) brakeNowAt=nowMs; if(nowMs-brakeNowAt>=400) brakeHeld=true; }   // rider reacts in 0.4 s
                        else { brakeNowAt=0; if(!standAutoRunning()) brakeHeld=false; } } }
   fd.lineAmps = regenOn&&rpmF>50 ? -1.0f : eff*0.5f;
   fd.lastPacketTime=nowMs;
   if (!e2Stop && nowMs-lastE2>=220){ lastE2=nowMs; fdMemMs[0xE2]=nowMs; fd.motorRPM=(uint16_t)rpmF; fd.vehicleSpeed=rpmF*0.0062f; fdCfg.brake=brakeHeld; }
+  accelTiltTick(nowMs, fd.motorRPM, fdMemMs[0xE2], fdMphPerRpm());
   standAutoTick();
 }
 static int fails=0; static void check(bool c,const char* m){ if(!c){ printf("  FAIL: %s  (last event: %s)\n",m,lastEvt); fails++; } }
 static void reset(std::mt19937& rng){ std::uniform_real_distribution<float> U(0,1);
   P.start=2+4*U(rng); P.gain=30+90*U(rng); P.lag=100+150*U(rng); P.drag0=20+30*U(rng); P.drag1=0.03f+0.05f*U(rng); P.regen=120+120*U(rng); P.brakeDec=600;
   rpmF=0; eff=0; prevCmd=-1; regenOn=false; brakeHeld=false; e2Stop=false; maxDrive=0; maxRpm=0; fd.commsActive=true; relayOn=true; standGripPos=0;
-  artDegPerG=0; noiseDeg=0; riderBrakes=false; brakeNowAt=0; simPitch=0; }
+  artDegPerG=0; artTau=3.5f; simArt=0; noiseDeg=0; riderBrakes=false; brakeNowAt=0; simPitch=0; }
 int main(){
   std::mt19937 rng(11); float tgt=standSelGndRpmGet();
   printf("G1. GND REGEN, 200 random bikes/controllers (start 2-6%%, push 30-120 rpm/s per %%, lag 0.1-0.25 s)\n");
@@ -125,14 +128,16 @@ int main(){
     printf("   target %.0f rpm: unfinished %d, no verdict %d, false TILT %d, wrong beep count %d, throttle over 35%%: %d, top speed max %.2fx target, longest %.1f s\n",tgtA,notDone,noVerdict,notOk,beepBad,capViol,worstOver,longest);
     check(notDone==0 && noVerdict==0 && notOk==0 && beepBad==0 && capViol==0 && worstOver<1.35f,"A1 good sensor"); }
   quiet=false;
-  printf("A2. ANGLE TEST, sensor reads acceleration as tilt (20 deg per g): verdict ACCELERATION SHOWS AS TILT\n");
-  { fixedBike(); artDegPerG=20; bool fin=runAngle(120000);
-    check(fin && strstr(lastEvt,"-> ACCELERATION SHOWS AS TILT") && maxDrive<=35.01f,"A2 artifact verdict"); }
+  printf("A2. ANGLE TEST, sensor drifts toward atan(a/g) over 3.5 s (ride 53): verdict ACCELERATION SHOWS AS TILT, correction removes it\n");
+  { fixedBike(); artDegPerG=57.3f; bool fin=runAngle(120000);
+    check(fin && strstr(lastEvt,"-> ACCELERATION SHOWS AS TILT") && maxDrive<=35.01f,"A2 artifact verdict");
+    check(angSxx>0 && angSxy/angSxx>0.7 && fabs(angSxyC/angSxx)<0.3,"A2 correction must remove the tilt (raw gain > 0.7, corrected < 0.3)"); }
   quiet=true;
   printf("A3. Same bike, good sensor: verdict ANGLE OK\n");
-  { fixedBike(); bool fin=runAngle(120000); printf("   %s\n",lastEvt); check(fin && strstr(lastEvt,"-> ANGLE OK"),"A3 good verdict"); }
-  printf("A4. Big artifact (40 deg per g): front-lift stop (8 deg) during BRISK -> test ends, INCOMPLETE logged, throttle never over 35%%\n");
-  { fixedBike(); artDegPerG=40; liftStops=0; bool fin=runAngle(120000); printf("   lift stops %d, %s\n",liftStops,lastEvt);
+  { fixedBike(); bool fin=runAngle(120000); printf("   %s\n",lastEvt); check(fin && strstr(lastEvt,"-> ANGLE OK"),"A3 good verdict");
+    check(angSxx>0 && fabs(angSxy/angSxx)<0.3,"A3 clean sensor gain"); }
+  printf("A4. Big fast artifact (40 deg per g, no lag): front-lift stop (8 deg) during BRISK -> test ends, INCOMPLETE logged, throttle never over 35%%\n");
+  { fixedBike(); artDegPerG=40; artTau=0.01f; liftStops=0; bool fin=runAngle(120000); printf("   lift stops %d, %s\n",liftStops,lastEvt);
     check(fin && liftStops==1 && strstr(lastEvt,"INCOMPLETE") && strstr(lastEvt,"during BRISK") && maxDrive<=35.01f,"A4 front-lift stop"); }
   printf("A5. Brake squeezed while coasting after the gentle run -> stop, no brisk throttle afterwards\n");
   { fixedBike(); riderBrakes=false; standAutoStart(3); uint32_t t0=nowMs; while(!(auState==AU_SPIN && angPhase==ANG_COAST) && nowMs-t0<60000) step();

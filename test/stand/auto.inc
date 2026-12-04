@@ -81,9 +81,12 @@ static float auRampFrom = 0, auRegenPct = -1; static uint16_t auRegenRpm = 0; st
 #define ANG_BRISK_PPS      60.0f    // brisk step: start point -> cap in ~0.5 s
 #define ANG_BRISK_LEAD_S   0.3f     // brisk look-ahead: speed climbs fast at the cap, so cut earlier than the gentle 0.1 s
 #define ANG_COAST_MAX      30000UL  // gentle coast must get under ANG_LOW_MPH within this
-#define ANG_RISE_DEG       4.0f     // BRISK peak this far above the resting angle ...
-#define ANG_RISE_MORE_DEG  2.0f     // ... and this far above GENTLE's peak (more push = more "tilt")
-#define ANG_DIP_DEG        2.0f     // braking minimum this far below the resting angle
+// Verdict (ride 53): the error is SLOW - the angle drifts toward atan(a/g) over ~3-4 s - so short phases
+// barely show it. Over the whole test the angle (minus rest) is regressed on the wheel-acceleration
+// model (accel_tilt.cpp): gain ~1 = acceleration shows as tilt, ~0 = clean. The same is done for the
+// corrected angle, which shows whether the dash-side correction removes it.
+#define ANG_TILT_GAIN      0.5f     // raw gain at or above this -> ACCELERATION SHOWS AS TILT
+#define ANG_MIN_MODEL_DEG  0.7f     // model rms below this = too little acceleration to judge
 enum { ANG_GENTLE, ANG_EASE, ANG_COAST, ANG_READY, ANG_BRISK, ANG_BRAKE };
 enum { AP_GENTLE, AP_COAST, AP_BRISK, AP_BRAKE, AP_N };
 struct AngPh { uint32_t n, t0, t1; float aSum, aMax, aMin, iSum, iMax; uint16_t r0, r1; };
@@ -92,22 +95,27 @@ static const char* const ANG_PH_NAME[AP_N] = { "GENTLE", "COAST", "BRISK", "BRAK
 static uint8_t angPhase = ANG_GENTLE; static bool angActive = false;
 static uint32_t angT0 = 0, angBrakeSeenMs = 0, angRestN = 0; static float angRestSum = 0;
 static uint16_t angLowRpm = 0;
+static double angSxx = 0, angSxy = 0, angSxyC = 0, angSyy = 0, angSyyC = 0; static uint32_t angSn = 0;   // whole-test regression
 uint16_t angleTargetRpm() {                       // ANG_MPH real -> motor rpm; 0 = wheel settings missing or implausible
     float k = fdMphPerRpm();
     if (!(k > 0.0f)) return 0;
     float rpm = ANG_MPH / k;
     return (rpm >= GND_MIN_TARGET_RPM && rpm <= GND_MAX_TARGET_RPM) ? (uint16_t)lroundf(rpm) : 0;
 }
+static float angRest() { return angRestN ? angRestSum / angRestN : 0.0f; }
 static void angBegin(uint8_t k, uint32_t now, uint16_t rpm) {
     AngPh& p = angPh[k]; memset(&p, 0, sizeof(p));
     p.t0 = p.t1 = now; p.r0 = p.r1 = rpm; p.aMax = -1e9f; p.aMin = 1e9f;
 }
 static void angSample(uint8_t k, uint32_t now, uint16_t rpm) {
     AngPh& p = angPh[k]; float a = relPitchNow();
+    if (isfinite(a)) {
+        float m = accelTiltDeg(), y = a - angRest(), yc = y - m;
+        angSxx += m * m; angSxy += y * m; angSxyC += yc * m; angSyy += y * y; angSyyC += yc * yc; angSn++;
+    }
     if (isfinite(a)) { p.n++; p.aSum += a; if (a > p.aMax) p.aMax = a; if (a < p.aMin) p.aMin = a; p.iSum += fd.lineAmps; if (fd.lineAmps > p.iMax) p.iMax = fd.lineAmps; }
     p.t1 = now; p.r1 = rpm;
 }
-static float angRest() { return angRestN ? angRestSum / angRestN : 0.0f; }
 static float angRate(uint8_t k) { const AngPh& p = angPh[k]; return p.t1 > p.t0 + 50 ? ((float)p.r1 - p.r0) * 1000.0f / (p.t1 - p.t0) : 0.0f; }
 static float angMean(uint8_t k) { const AngPh& p = angPh[k]; return p.n ? p.aSum / p.n : 0.0f; }
 static void angLogPhase(uint8_t k) {
@@ -215,6 +223,7 @@ void standAutoStart(uint8_t ground) {
     standTestPct = ground ? GND_MAX_PCT : standSelPct;
     auTargetRpm = ground == 3 ? angleTargetRpm() : ground ? standSelGndRpmGet() : STAND_PRESETS[standPresetIdx].standRpm;
     angActive = false; angPhase = ANG_GENTLE; angRestN = 0; angRestSum = 0; memset(angPh, 0, sizeof(angPh));
+    angSxx = angSxy = angSxyC = angSyy = angSyyC = 0; angSn = 0;
     angLowRpm = auTargetRpm ? (uint16_t)lroundf(auTargetRpm * (ANG_LOW_MPH / ANG_MPH)) : 0;
     auRefRpm = ground ? AUTO_REF_RPM_GND : AUTO_REF_RPM_STAND;
     auArmSince = 0;
@@ -314,17 +323,20 @@ static void angleTick(uint32_t now, uint16_t rpm, bool brk) {
         for (uint8_t k = 0; k < AP_N; k++) angLogPhase(k);
         float rest = angRest();
         const AngPh &G = angPh[AP_GENTLE], &B = angPh[AP_BRISK], &K = angPh[AP_BRAKE];
-        bool rise = B.n && G.n && B.aMax - rest >= ANG_RISE_DEG && B.aMax >= G.aMax + ANG_RISE_MORE_DEG;
-        bool dip  = K.n && K.aMin - rest <= -ANG_DIP_DEG;
-        const char* verdict = (rise && dip) ? "ACCELERATION SHOWS AS TILT" : "ANGLE OK";
+        float modelRms = angSn ? sqrtf(angSxx / angSn) : 0.0f;
+        float gRaw = angSxx > 0 ? angSxy / angSxx : 0.0f, gCor = angSxx > 0 ? angSxyC / angSxx : 0.0f;
+        float rmsRaw = angSn ? sqrtf(angSyy / angSn) : 0.0f, rmsCor = angSn ? sqrtf(angSyyC / angSn) : 0.0f;
+        const char* verdict = modelRms < ANG_MIN_MODEL_DEG ? "NOT ENOUGH ACCELERATION TO JUDGE"
+                            : gRaw >= ANG_TILT_GAIN ? "ACCELERATION SHOWS AS TILT" : "ANGLE OK";
+        eventLog("ANGLE TEST: acceleration model %.1f deg rms | raw angle: gain %.2f, %.1f deg rms from rest | corrected: gain %.2f, %.1f deg rms",
+                 modelRms, gRaw, rmsRaw, gCor, rmsCor);
         char brk2[40] = "";
         if (angBrakeSeenMs) snprintf(brk2, sizeof(brk2), ", brake +%.2f s", (angBrakeSeenMs - angT0) / 1000.0f);
         else strcpy(brk2, ", BRAKE NEVER SEEN");
         eventLog("ANGLE TEST RESULT: rest %+.1f | GENTLE peak %+.1f at %+.0f rpm/s | BRISK peak %+.1f at %+.0f rpm/s | BRAKING min %+.1f at %+.0f rpm/s%s%s -> %s",
                  rest, G.n ? G.aMax : 0.0f, angRate(AP_GENTLE), B.n ? B.aMax : 0.0f, angRate(AP_BRISK), K.n ? K.aMin : 0.0f, angRate(AP_BRAKE),
                  brk2, stopped ? "" : ", NOT STOPPED (40 s)", verdict);
-        snprintf(auResult, sizeof(auResult), "ANGLE: GENTLE %+.1f  BRISK %+.1f  BRAKE %+.1f DEG -> %s",
-                 G.n ? G.aMax - rest : 0.0f, B.n ? B.aMax - rest : 0.0f, K.n ? K.aMin - rest : 0.0f, verdict);
+        snprintf(auResult, sizeof(auResult), "ANGLE: TILT GAIN %.2f (CORRECTED %.2f), RMS %.1f -> %.1f DEG -> %s", gRaw, gCor, rmsRaw, rmsCor, verdict);
         standCut = true; standTestPct = 0; auState = AU_IDLE; guardLatch = true;
         toast(auResult);
         break; }
