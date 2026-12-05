@@ -166,8 +166,10 @@ static volatile uint16_t dacIdleCodeCache = 0;   // idle DAC code, refreshed by 
 #define HOLD_I_MIN          0.05f
 #define HOLD_I_MAX          0.85f
 #define HOLD_CUT_LEAD_S     0.15f   // hard cut if angle + rate*this reaches the cutoff
-#define GOV_CEILING_DEG     35.0f   // absolute ceiling (was 45). ride_0024: this bike+rider starts tipping over on its
-                                    // own around 35-45 deg, so the backstop sits at the START of that zone
+#define GOV_CEILING_DEG     22.0f   // absolute ceiling (was 45, 35, 25). 2026-12-04: rider asked for 22 until the balance point
+                                    // is measured. Pop 219 (12.7 deg HOLD gained 4 mph/s, rider sat back) suggests balance ~25 deg
+static_assert(CUT_MAX <= GOV_CEILING_DEG - 5.0f, "cutoff range must stay 5 deg under the ceiling");
+static_assert(HOLD_MAX_DEG <= CUT_MAX - 3.0f, "HOLD target range must stay 3 deg under the cutoff");
 #define CEIL_LEAD_S         0.25f   // (was 0.40) replay of 177 pops: 0 cut earlier than SET ANGLE 25, all 7 high pops caught   // ride_0009 (100 Hz governor): front coasts only 2.5-5 deg after a cut at 43-56 deg/s;
                                     // 0.4 s allows ~4-8x that. (0.6 s + rate^2 cut every snap at 8-17 deg and slammed the front.)
 #define CEIL_COAST_DECEL    1.0e9f  // rate^2 term disabled (it was fitted to logs distorted by the old 150-250 ms loop freezes)
@@ -185,7 +187,7 @@ volatile bool govRateFromGyro = false;                       // the rate above c
 uint8_t govMode = GOV_MODE_LIMIT;      // LIMIT = ceiling + cut (classic) / HOLD = balance the wheelie at holdTargetDeg
 float   holdTargetDeg = 15.0f;         // HOLD mode target angle (rider-adjustable on the GOVERNOR page)
 bool    holdActive = false;
-bool    ceilingCut = false;            // 45 deg ceiling currently cutting (log / display)            // HOLD controller currently balancing (for log / display)
+bool    ceilingCut = false;            // GOV_CEILING_DEG ceiling currently cutting (log / display)            // HOLD controller currently balancing (for log / display)
 #define THROTTLE_FAULT_HI_V 4.85f                // above a hall throttle's ~4.2-4.4 V max: signal pulled toward 5 V
 #define THROTTLE_ADC_CEIL_V 3.00f                // ESP32-S3 ADC at 11 dB tops out ~3.1 V: at/near this the reading
                                                  // is saturated and the real voltage is unknown (a 5 V fault reads
@@ -207,7 +209,7 @@ uint16_t targetPhaseAmps   = 240;
 uint16_t targetLineAmps    = 110;
 uint8_t  targetCtrlTemp    = 167;
 uint8_t  targetMtrTemp     = 203;
-float    targetPitchCut    = 26.0f;
+float    targetPitchCut    = CUT_MAX;
 bool     wheelieGovEnabled = false;
 bool     throttleBypass    = false;
 
@@ -215,7 +217,7 @@ uint16_t editPhaseAmps     = 240;
 uint16_t editLineAmps      = 110;
 uint8_t  editCtrlTemp      = 167;
 uint8_t  editMtrTemp       = 203;
-float    editPitchCut      = 26.0f;
+float    editPitchCut      = CUT_MAX;
 bool     editGovEnabled    = false;
 
 bool showSaveToast         = false;
@@ -242,7 +244,7 @@ static bool isPage(ActiveWindow w) {
     switch (w) {
         case WIN_DASHBOARD: case WIN_SIMPLE: case WIN_WHEELIE: case WIN_TRAINER: case WIN_ENERGY:
         case WIN_TRIP: case WIN_MUSIC: case WIN_LINK: case WIN_SOUND: case WIN_FD_SETTINGS: case WIN_SETTINGS:
-        case WIN_SDCARD: case WIN_PROFILES:
+        case WIN_SDCARD: case WIN_PROFILES: case WIN_RIDERS:
             return true;
         default: return false;
     }
@@ -1089,6 +1091,66 @@ static void imuTask(void*) {
 bool          cutDirty   = false;
 unsigned long cutDirtyAt = 0;
 
+// ---------------- RIDERS (2026-12-04) ----------------
+// Each rider has a name, a max power and their own governor settings (on/off, LIMIT/HOLD, cutoff,
+// HOLD angle). The dash starts with whoever rode last; RIDERS (settings hub) switches. Any governor
+// change made on the GOVERNOR page is saved into the selected rider (savePitchCut).
+// Max power is a DASH throttle cap: the rider's twist is scaled to it and the dash's output is
+// clamped to it (readThrottleAndDriveDAC). It cannot act on the stock path (relay off: DAC fault or
+// BYPASS), so BYPASS is refused while the selected rider is capped. The controller's own current
+// limits are not touched. Switching rider or changing the selected rider's power needs the throttle
+// released and (if the controller is talking) the wheel stopped.
+char    riderName[RIDER_N][RIDER_NAME_LEN];
+uint8_t riderPct[RIDER_N];
+uint8_t riderCur = 0;
+volatile uint8_t riderPowerPct = 100;
+struct RiderGov { float cut, hold; bool on; uint8_t mode; };
+static RiderGov riderGov[RIDER_N];
+static bool ridersReady = false;           // slots loaded: savePitchCut may write the selected one
+static void riderClamp(int i) {
+    RiderGov& g = riderGov[i];
+    if (!isfinite(g.cut)) g.cut = 12.0f;
+    if (!isfinite(g.hold)) g.hold = 9.0f;
+    g.cut  = constrain(g.cut, CUT_MIN, CUT_MAX);
+    g.hold = constrain(g.hold, HOLD_MIN_DEG, fminf(HOLD_MAX_DEG, g.cut - 3.0f));
+    g.mode = g.mode == GOV_MODE_HOLD ? GOV_MODE_HOLD : GOV_MODE_LIMIT;
+    riderPct[i] = (uint8_t)constrain((int)riderPct[i], RIDER_PWR_MIN, 100);
+    if (!profNameOk(riderName[i])) { if (i == 0) snprintf(riderName[i], RIDER_NAME_LEN, "DEFAULT"); else snprintf(riderName[i], RIDER_NAME_LEN, "RIDER-%d", i + 1); }
+}
+// A NEW rider starts here: governed, LIMIT 12 deg (HOLD 9 if switched), 60 % power.
+static void riderDefaults(int i) {
+    snprintf(riderName[i], RIDER_NAME_LEN, "RIDER-%d", i + 1);
+    riderPct[i] = 60;
+    riderGov[i] = { 12.0f, 9.0f, true, (uint8_t)GOV_MODE_LIMIT };
+}
+static void riderSaveSlot(int i) {
+    char k[4] = { 0, (char)('0' + i), 0, 0 };
+    prefs.begin("riders", false);
+    k[0] = 'n'; prefs.putString(k, riderName[i]);
+    k[0] = 'p'; prefs.putUChar(k, riderPct[i]);
+    k[0] = 'c'; prefs.putFloat(k, riderGov[i].cut);
+    k[0] = 'h'; prefs.putFloat(k, riderGov[i].hold);
+    k[0] = 'e'; prefs.putBool(k, riderGov[i].on);
+    k[0] = 'm'; prefs.putUChar(k, riderGov[i].mode);
+    prefs.putUChar("cur", riderCur);
+    prefs.end();
+}
+void riderGovSummary(int i, char* out, int n) {
+    if (i < 0 || i >= RIDER_N) { if (n) out[0] = 0; return; }
+    const RiderGov& g = riderGov[i];
+    if (!g.on) snprintf(out, n, "GOV OFF");
+    else if (g.mode == GOV_MODE_HOLD) snprintf(out, n, "HOLD %.0f/%.0f", g.hold, g.cut);
+    else snprintf(out, n, "LIMIT %.0f", g.cut);
+}
+// selected rider's settings -> the live governor + throttle cap
+static void riderApply(int i) {
+    riderCur = (uint8_t)i;
+    const RiderGov& g = riderGov[i];
+    targetPitchCut = g.cut; holdTargetDeg = g.hold; wheelieGovEnabled = g.on; govMode = g.mode;
+    editPitchCut = targetPitchCut; editGovEnabled = wheelieGovEnabled;
+    riderPowerPct = riderPct[i];
+}
+
 void savePitchCut() {
     prefs.begin("gov", false);
     prefs.putFloat("cut_ang", targetPitchCut);
@@ -1096,6 +1158,99 @@ void savePitchCut() {
     prefs.putUChar("mode", govMode);
     prefs.putFloat("hold_deg", holdTargetDeg);
     prefs.end();
+    if (ridersReady && riderCur < RIDER_N) {        // the selected rider keeps these governor settings
+        riderGov[riderCur] = { targetPitchCut, holdTargetDeg, wheelieGovEnabled, govMode };
+        riderClamp(riderCur); riderSaveSlot(riderCur);
+    }
+}
+// Boot: load the riders. First time ever, slot 1 "DEFAULT" takes the current governor settings at full
+// power (the owner's profile, selected); the others start with the NEW rider defaults (riderDefaults).
+static void ridersLoad() {
+    prefs.begin("riders", true);
+    bool have = prefs.isKey("n0");
+    char k[4] = { 0, 0, 0, 0 };
+    for (int i = 0; i < RIDER_N; i++) {
+        k[1] = (char)('0' + i);
+        RiderGov d = (i == 0) ? RiderGov{ targetPitchCut, holdTargetDeg, wheelieGovEnabled, govMode }
+                              : RiderGov{ 12.0f, 9.0f, true, (uint8_t)GOV_MODE_LIMIT };
+        char dn[RIDER_NAME_LEN]; if (i == 0) snprintf(dn, sizeof(dn), "DEFAULT"); else snprintf(dn, sizeof(dn), "RIDER-%d", i + 1);
+        k[0] = 'n'; String nm = prefs.getString(k, dn); snprintf(riderName[i], RIDER_NAME_LEN, "%s", nm.c_str());
+        k[0] = 'p'; riderPct[i] = prefs.getUChar(k, i == 0 ? 100 : 60);
+        k[0] = 'c'; riderGov[i].cut  = prefs.getFloat(k, d.cut);
+        k[0] = 'h'; riderGov[i].hold = prefs.getFloat(k, d.hold);
+        k[0] = 'e'; riderGov[i].on   = prefs.getBool(k, d.on);
+        k[0] = 'm'; riderGov[i].mode = prefs.getUChar(k, d.mode);
+        riderClamp(i);
+    }
+    riderCur = prefs.getUChar("cur", 0) % RIDER_N;
+    prefs.end();
+    if (!have) for (int i = 0; i < RIDER_N; i++) riderSaveSlot(i);
+    riderApply(riderCur);
+    ridersReady = true;
+}
+bool standAutoRunning();
+static const char* riderBlocked() {
+    if (gripSteadyV >= 1.0f) return "RELEASE THE THROTTLE FIRST";
+    if (fd.commsActive && fd.motorRPM != 0) return "STOP THE BIKE FIRST";
+    if (standTestPct || standAutoRunning()) return "STOP THE TEST FIRST";
+    return nullptr;
+}
+static const char* riderSelect(int i) {
+    static char m[48];
+    if (i < 0 || i >= RIDER_N) return "";
+    if (const char* why = riderBlocked()) return why;
+    riderApply(i);
+    savePitchCut();                                 // live governor + "gov" keys follow the rider; saves cur too
+    if (throttleBypass && riderPowerPct < 100) {    // the cap can't act on the stock path
+        throttleBypass = false; guardLatch = true;
+        eventLog("BYPASS: off (rider %s has a %u%% power cap) - idle until the throttle is released", riderName[i], (unsigned)riderPowerPct);
+    }
+    char gs[24]; riderGovSummary(i, gs, sizeof(gs));
+    eventLog("RIDER: %s selected (%u%% power, %s)", riderName[i], (unsigned)riderPowerPct, gs);
+    snprintf(m, sizeof(m), "RIDER %s: %u%% POWER", riderName[i], (unsigned)riderPowerPct);
+    return m;
+}
+// NEW: tap twice within 3 s; the slot goes back to the NEW rider defaults, then the keyboard asks for a name.
+static const char* riderNew(int i) {
+    static int armIdx = -1; static uint32_t armUntil = 0;
+    static char m[48];
+    if (i < 0 || i >= RIDER_N) return "";
+    if (i == riderCur) { if (const char* why = riderBlocked()) return why; }
+    if (armIdx != i || millis() > armUntil) {
+        armIdx = i; armUntil = millis() + 3000;
+        snprintf(m, sizeof(m), "TAP NEW AGAIN TO RESET %s", riderName[i]); return m;
+    }
+    armIdx = -1;
+    char old[RIDER_NAME_LEN]; snprintf(old, sizeof(old), "%s", riderName[i]);
+    riderDefaults(i);
+    if (i == riderCur) {
+        riderApply(i); savePitchCut();                          // live governor + cap follow at once
+        if (throttleBypass && riderPowerPct < 100) {
+            throttleBypass = false; guardLatch = true;
+            eventLog("BYPASS: off (rider reset to %u%% power) - idle until the throttle is released", (unsigned)riderPowerPct);
+        }
+    } else riderSaveSlot(i);
+    eventLog("RIDER: %s reset to NEW rider defaults (60%% power, governor ON, LIMIT 12 deg)", old);
+    return nullptr;                                             // caller opens the keyboard
+}
+static const char* riderNudge(int i, int d) {
+    static char m[48];
+    if (i < 0 || i >= RIDER_N) return "";
+    if (i == riderCur) { if (const char* why = riderBlocked()) return why; }
+    int v = constrain((int)riderPct[i] + d, RIDER_PWR_MIN, 100);
+    if (v == riderPct[i]) { snprintf(m, sizeof(m), v >= 100 ? "FULL POWER IS THE MAX" : "%d%% IS THE MINIMUM", v); return m; }
+    riderPct[i] = (uint8_t)v;
+    if (i == riderCur) {
+        riderPowerPct = riderPct[i];
+        if (throttleBypass && riderPowerPct < 100) {
+            throttleBypass = false; guardLatch = true;
+            eventLog("BYPASS: off (rider %s capped to %u%%) - idle until the throttle is released", riderName[i], (unsigned)riderPowerPct);
+        }
+    }
+    riderSaveSlot(i);
+    eventLog("RIDER: %s max power %u%%", riderName[i], (unsigned)riderPct[i]);
+    snprintf(m, sizeof(m), "%s: %u%% POWER", riderName[i], (unsigned)riderPct[i]);
+    return m;
 }
 
 // ---------------- DAC safety ----------------
@@ -1599,7 +1754,10 @@ void readThrottleAndDriveDAC(float relativePitch) {
     float thEnd   = fminf(thEndVolts() - 0.05f, DAC_MAX_OUT_V);   // stay just under Throttle High (no FarDriver throttle error)
     float pos = (throttleVoltage - (HALL_REST_V + HALL_DEADBAND_V)) / (HALL_FULL_V - HALL_REST_V - HALL_DEADBAND_V);
     pos = constrain(pos, 0.0f, 1.0f);
-    float finalOutputVoltage = (pos <= 0.0f) ? dacIdleVolts() : thStart + pos * (thEnd - thStart);
+    // Rider's max power (RIDERS): the twist is scaled to it, so the whole grip range still works, and the
+    // dash's output is clamped to it at the end (governor, HOLD and tests included). Stock path not covered.
+    float pwr = constrain((float)riderPowerPct, (float)RIDER_PWR_MIN, 100.0f) / 100.0f;
+    float finalOutputVoltage = (pos <= 0.0f) ? dacIdleVolts() : thStart + pos * pwr * (thEnd - thStart);
 
     // ---- STAND / GROUND TEST power (timed runs only, see the AUTO TEST sequencer) ----
     // The dash drives the throttle by itself while the rider's grip stays RELEASED. Twisting the grip
@@ -1747,7 +1905,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
             govRecovering = false; holdActive = false; holdLandRamp = false;
             govPredicted = relativePitch;
         }
-        // ---- 35 DEG CEILING (always on while the dash drives the throttle: GOV ON or OFF, not BYPASS) ----
+        // ---- 22 DEG CEILING (always on while the dash drives the throttle: GOV ON or OFF, not BYPASS) ----
         // A hard snap keeps rotating long after power is cut (ride_0005: 82 deg, ride_0007: 63 deg with the
         // throttle already closed), so the ceiling acts on angle + rate*0.6 s + rate^2/600. Replayed on every
         // logged pop: the five that went past 45 get cut at 9-19 deg; easy lifts are left alone. Fast pops
@@ -1804,6 +1962,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
     }
     if (lockout) finalOutputVoltage = dacIdleVolts();
 
+    finalOutputVoltage = fminf(finalOutputVoltage, thStart + pwr * (thEnd - thStart));   // rider's max power, always
     finalOutputVoltage = fminf(finalOutputVoltage, DAC_MAX_OUT_V);
     lastThrottleV = throttleVoltage; lastDacV = finalOutputVoltage;   // ride log + wheelie page
     if (throttleVoltage > dbgGripMaxV) dbgGripMaxV = throttleVoltage;  // diagnostic only (read + reset by the [thr] print)
@@ -1992,7 +2151,7 @@ char    sdMsg[48] = "";
 uint8_t profConfirm = 0;      // 0 none, 1 load, 2 delete
 int     profSel = -1;
 char    kbBuf[PROF_NAME_LEN] = "";
-uint8_t kbMode = 1;           // 1 save as, 2 rename
+uint8_t kbMode = 1;           // 1 save as, 2 rename, 3 rider name
 static int kbRenameIdx = -1;
 static void toast(const char* m) { toastMessage = m; showSaveToast = true; toastTimer = millis(); }
 static void auBeep(bool urgent) { if (audioOk()) audioPlay(urgent ? SND_GOV_CUT : SND_TEST); }   // ANGLE TEST cues
@@ -2707,7 +2866,7 @@ static void handleTapInner(int16_t tx, int16_t ty) {
         if (tx >= 520 && ty <= 55) {
             currentWindow = (currentWindow == WIN_KEYPAD) ? keyReturn : (currentWindow == WIN_PACK ? packReturn
                           : (currentWindow == WIN_PITCH_TUNE ? pitchTuneReturn
-                          : (currentWindow == WIN_KEYBOARD ? WIN_PROFILES : WIN_DASHBOARD)));
+                          : (currentWindow == WIN_KEYBOARD ? (kbMode == 3 ? WIN_RIDERS : WIN_PROFILES) : WIN_DASHBOARD)));
             return;
         }
     }
@@ -3076,6 +3235,14 @@ static void handleTapInner(int16_t tx, int16_t ty) {
         if (tx == 13) {                                             // OK
             tapRequireLift = true;
             if (!profNameOk(kbBuf)) { toast(len ? "NAME NOT ALLOWED" : "TYPE A NAME"); return; }
+            if (kbMode == 3) {                                      // rider name (NVS, no card needed)
+                if (kbRenameIdx >= 0 && kbRenameIdx < RIDER_N) {
+                    eventLog("RIDER: %s renamed %s", riderName[kbRenameIdx], kbBuf);
+                    snprintf(riderName[kbRenameIdx], RIDER_NAME_LEN, "%s", kbBuf); riderSaveSlot(kbRenameIdx);
+                    toast("RIDER RENAMED");
+                }
+                currentWindow = WIN_RIDERS; return;
+            }
             LogStatus ls; logGetStatus(ls);
             if (!ls.sdOk) { toast("NO SD CARD"); return; }
             bool ok = (kbMode == 2) ? profRename(kbRenameIdx, kbBuf) : profSave(kbBuf);
@@ -3084,6 +3251,23 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             return;
         }
         if (len < PROF_NAME_LEN - 1 && tx >= 32 && tx < 127) { kbBuf[len] = (char)tx; kbBuf[len + 1] = 0; tapRequireLift = true; }
+        return;
+    } else if (currentWindow == WIN_RIDERS) {
+        if (tx >= 200 && tx < 200 + RIDER_N) {
+            int i = tx - 200;
+            if (ty == 1) toast(riderSelect(i));
+            else if (ty == 2) {
+                kbMode = 3; kbRenameIdx = i; snprintf(kbBuf, sizeof(kbBuf), "%s", riderName[i]);
+                tapRequireLift = true; currentWindow = WIN_KEYBOARD;
+            }
+            else if (ty == 5) {
+                const char* m = riderNew(i);
+                if (m) toast(m);
+                else { kbMode = 3; kbRenameIdx = i; kbBuf[0] = 0; tapRequireLift = true; currentWindow = WIN_KEYBOARD; toast("NEW RIDER: TYPE A NAME"); }
+            }
+            else if (ty == 3) toast(riderNudge(i, -RIDER_PWR_STEP));
+            else if (ty == 4) toast(riderNudge(i, +RIDER_PWR_STEP));
+        }
         return;
     } else if (currentWindow == WIN_SDCARD) {
         LogStatus ls; logGetStatus(ls);
@@ -3191,7 +3375,13 @@ void processTouchEvents() {
             // BYPASS is hold-to-arm (3 s on GOV) so a stray tap can never drop the governor out
             uint32_t held = now - downAt;
             if (govHold == 0) { govHold = 1; toastMessage = "KEEP HOLDING FOR BYPASS..."; showSaveToast = true; toastTimer = millis(); }
-            if (held >= 3000) {
+            if (held >= 3000 && riderPowerPct < 100) {     // the power cap can't act on the stock path
+                govHold = 2;
+                static char nb[48]; snprintf(nb, sizeof(nb), "NO BYPASS: %s HAS %u%% POWER", riderName[riderCur], (unsigned)riderPowerPct);
+                toastMessage = nb; showSaveToast = true; toastTimer = millis();
+                eventLog("BYPASS: refused (rider %s has a %u%% power cap)", riderName[riderCur], (unsigned)riderPowerPct);
+                down = false; needRelease = true;
+            } else if (held >= 3000) {
                 govHold = 2; throttleBypass = true; wheelieGovEnabled = false; editGovEnabled = false; savePitchCut();
                 eventLog("BYPASS: on (held GOV 3 s) -> relay off, stock throttle straight to controller (no governor)");
                 toastMessage = "BYPASS: STOCK THROTTLE, NO GOVERNOR"; showSaveToast = true; toastTimer = millis();
@@ -3292,7 +3482,7 @@ void setup() {
     bootStep("ui built");
 
     prefs.begin("gov", true);
-    targetPitchCut = constrain(prefs.getFloat("cut_ang", 26.0f), CUT_MIN, CUT_MAX);
+    targetPitchCut = constrain(prefs.getFloat("cut_ang", CUT_MAX), CUT_MIN, CUT_MAX);
     wheelieGovEnabled = prefs.getBool("enabled", false);
     govMode = prefs.getUChar("mode", GOV_MODE_LIMIT) == GOV_MODE_HOLD ? GOV_MODE_HOLD : GOV_MODE_LIMIT;
     holdTargetDeg = constrain(prefs.getFloat("hold_deg", 15.0f), HOLD_MIN_DEG, HOLD_MAX_DEG);
@@ -3311,6 +3501,11 @@ void setup() {
     gyroRateOk = extCalibrated && extCalMode == FMODE_SH2 && prefs.getBool("xgyro", false);  // proven before (re-checked on lifts)
     extCalVer++;
     prefs.end();
+    ridersLoad();     // last rider: their governor settings replace the ones above + their power cap
+    {   char gs[24]; riderGovSummary(riderCur, gs, sizeof(gs));
+        eventLog("RIDER: %s at power-up (%u%% power, %s)", riderName[riderCur], (unsigned)riderPowerPct, gs);
+        static char rb[48]; snprintf(rb, sizeof(rb), "RIDER %s: %u%% POWER", riderName[riderCur], (unsigned)riderPowerPct);
+        toastMessage = rb; showSaveToast = true; toastTimer = millis(); }
 
     prefs.begin("fd_cfg", true);
     targetPhaseAmps = prefs.getUShort("phase", 240);

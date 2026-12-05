@@ -33,7 +33,10 @@ void readThrottleAndDriveDAC(float relativePitch) {
     float thEnd   = fminf(thEndVolts() - 0.05f, DAC_MAX_OUT_V);   // stay just under Throttle High (no FarDriver throttle error)
     float pos = (throttleVoltage - (HALL_REST_V + HALL_DEADBAND_V)) / (HALL_FULL_V - HALL_REST_V - HALL_DEADBAND_V);
     pos = constrain(pos, 0.0f, 1.0f);
-    float finalOutputVoltage = (pos <= 0.0f) ? dacIdleVolts() : thStart + pos * (thEnd - thStart);
+    // Rider's max power (RIDERS): the twist is scaled to it, so the whole grip range still works, and the
+    // dash's output is clamped to it at the end (governor, HOLD and tests included). Stock path not covered.
+    float pwr = constrain((float)riderPowerPct, (float)RIDER_PWR_MIN, 100.0f) / 100.0f;
+    float finalOutputVoltage = (pos <= 0.0f) ? dacIdleVolts() : thStart + pos * pwr * (thEnd - thStart);
 
     // ---- STAND / GROUND TEST power (timed runs only, see the AUTO TEST sequencer) ----
     // The dash drives the throttle by itself while the rider's grip stays RELEASED. Twisting the grip
@@ -181,7 +184,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
             govRecovering = false; holdActive = false; holdLandRamp = false;
             govPredicted = relativePitch;
         }
-        // ---- 35 DEG CEILING (always on while the dash drives the throttle: GOV ON or OFF, not BYPASS) ----
+        // ---- 22 DEG CEILING (always on while the dash drives the throttle: GOV ON or OFF, not BYPASS) ----
         // A hard snap keeps rotating long after power is cut (ride_0005: 82 deg, ride_0007: 63 deg with the
         // throttle already closed), so the ceiling acts on angle + rate*0.6 s + rate^2/600. Replayed on every
         // logged pop: the five that went past 45 get cut at 9-19 deg; easy lifts are left alone. Fast pops
@@ -238,6 +241,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
     }
     if (lockout) finalOutputVoltage = dacIdleVolts();
 
+    finalOutputVoltage = fminf(finalOutputVoltage, thStart + pwr * (thEnd - thStart));   // rider's max power, always
     finalOutputVoltage = fminf(finalOutputVoltage, DAC_MAX_OUT_V);
     lastThrottleV = throttleVoltage; lastDacV = finalOutputVoltage;   // ride log + wheelie page
     if (throttleVoltage > dbgGripMaxV) dbgGripMaxV = throttleVoltage;  // diagnostic only (read + reset by the [thr] print)

@@ -575,6 +575,7 @@ static void buildWheelie() {
     mkLabel(s, 210, 200, F_SM, C_GRAY, "DEG", 60, LV_TEXT_ALIGN_CENTER);
     W.mph = mkLabel(s, 140, 214, F_B32, C_WHITE, "-- MPH", 200, LV_TEXT_ALIGN_CENTER);   // road speed under the angle
     W.tare = mkLabel(s, 140, 112, F_LG, C_CYAN, "TARE ZERO!", 200, LV_TEXT_ALIGN_CENTER);
+    W.rider = mkLabel(s, 110, 80, F_SM, C_WHITE, "", 260, LV_TEXT_ALIGN_CENTER);   // selected rider + power cap
 
     W.stat = mkLabel(s, 12, 48, F_LG, C_GRAY, "");
     // live throttle readout: what goes to the controller (OUT) and what the hand asks for (IN)
@@ -1560,18 +1561,18 @@ static void buildSound() {
 // ============================================================================
 // SCREEN: SETTINGS HUB (WIN_SETTINGS) — v1.3, replaces the extra swipe pages
 // ============================================================================
-static Btn ST_tile[8], ST_screen;
+static Btn ST_tile[9], ST_screen;
 static void buildSettings() {
     const ActiveWindow W_ = WIN_SETTINGS;
     lv_obj_t* s = scr[W_] = mkScreen();
     mkHeader(s, W_, "SETTINGS");
     ST_screen = btnZ(W_, s, 300, 4, 174, 34, C_BTN, C_CYAN, C_CYAN, F_SM, "SCREEN: AUTO", 560, 20);
     mkLabel(s, 394, 304, F_SM, C_GRAY, "FW " FW_VERSION, 80, LV_TEXT_ALIGN_RIGHT);
-    static const char* const T[8] = { "FARDRIVER\nPARAMETERS", "PROFILES", "TILT\nCALIBRATION", "BATTERY\nPACK",
-                                      "SOUND", "PHONE\nLINK", "RIDE LOG\n& TRIP", "SD CARD" };
-    static const ActiveWindow GO[8] = { WIN_FD_SETTINGS, WIN_PROFILES, WIN_PITCH_TUNE, WIN_PACK, WIN_SOUND, WIN_LINK, WIN_TRIP, WIN_SDCARD };
-    static const uint32_t COL[8] = { C_YELLOW, C_YELLOW, C_ORANGE, C_LIME, C_CYAN, C_CYAN, C_RED, C_WHITE };
-    for (int i = 0; i < 8; i++) {
+    static const char* const T[9] = { "FARDRIVER\nPARAMETERS", "PROFILES", "TILT\nCALIBRATION", "BATTERY\nPACK",
+                                      "SOUND", "PHONE\nLINK", "RIDE LOG\n& TRIP", "SD CARD", "RIDERS" };
+    static const ActiveWindow GO[9] = { WIN_FD_SETTINGS, WIN_PROFILES, WIN_PITCH_TUNE, WIN_PACK, WIN_SOUND, WIN_LINK, WIN_TRIP, WIN_SDCARD, WIN_RIDERS };
+    static const uint32_t COL[9] = { C_YELLOW, C_YELLOW, C_ORANGE, C_LIME, C_CYAN, C_CYAN, C_RED, C_WHITE, C_LIME };
+    for (int i = 0; i < 9; i++) {
         int c = i % 3, r = i / 3;
         ST_tile[i] = btnZ(W_, s, 6 + c * 158, 46 + r * 90, 152, 84, C_BTN, COL[i], COL[i], F_MD, T[i], NAV_TO(GO[i]), 0, 12);
         lv_obj_set_style_text_align(ST_tile[i].lbl, LV_TEXT_ALIGN_CENTER, 0);
@@ -1798,9 +1799,41 @@ static void buildKeyboard() {
     btnZ(W_, s, 16 + 8 * 45, 120 + 3 * 48, 87, 44, C_BTN, C_RED, C_RED, F_MD, "DEL", 8, 900);
 }
 static void updateKeyboard() {
-    setText(KB_title, kbMode == 2 ? "RENAME PROFILE" : "NAME THIS PROFILE");
+    setText(KB_title, kbMode == 3 ? "RIDER NAME" : (kbMode == 2 ? "RENAME PROFILE" : "NAME THIS PROFILE"));
     char t[24]; snprintf(t, sizeof(t), "%s_", kbBuf); setText(KB_field, t);
     setText(KB_hint, "Up to 16: letters, numbers, - and _");
+}
+
+// ============================================================================
+// SCREEN: RIDERS (WIN_RIDERS) — tap a name to ride as them; each has a max power + own governor settings
+// ============================================================================
+static struct { Btn sel[RIDER_N], nw[RIDER_N], ren[RIDER_N], minus[RIDER_N], plus[RIDER_N]; lv_obj_t *pct[RIDER_N], *gov[RIDER_N]; } RD;
+static void buildRiders() {
+    const ActiveWindow W_ = WIN_RIDERS;
+    lv_obj_t* s = scr[W_] = mkScreen();
+    mkHeader(s, W_, "RIDERS");
+    mkLabel(s, 250, 6, F_SM, C_GRAY, "TAP A NAME TO RIDE AS THEM\nPOWER = MAX THROTTLE", 224, LV_TEXT_ALIGN_RIGHT);
+    for (int i = 0; i < RIDER_N; i++) {
+        int y = 46 + i * 68;
+        RD.sel[i]   = btnZ(W_, s, 6, y, 172, 62, C_BTN, C_BORDER, C_WHITE, F_MD, "", 200 + i, 1, 10);
+        lv_obj_align(RD.sel[i].lbl, LV_ALIGN_TOP_MID, 0, 6);                       // name on top, governor settings under it
+        RD.gov[i]   = mkLabel(RD.sel[i].box, 0, 36, F_SM, C_GRAY, "", 168, LV_TEXT_ALIGN_CENTER);
+        RD.nw[i]    = btnZ(W_, s, 184, y + 8, 56, 46, C_BTN, C_ORANGE, C_ORANGE, F_SM, "NEW", 200 + i, 5);
+        RD.ren[i]   = btnZ(W_, s, 246, y + 8, 72, 46, C_BTN, C_CYAN, C_CYAN, F_SM, "RENAME", 200 + i, 2);
+        RD.minus[i] = btnZ(W_, s, 324, y + 8, 44, 46, C_BTN, C_CYAN, C_CYAN, F_LG, "-", 200 + i, 3);
+        RD.pct[i]   = mkLabel(s, 368, y + 18, F_LG, C_WHITE, "", 52, LV_TEXT_ALIGN_CENTER);
+        RD.plus[i]  = btnZ(W_, s, 422, y + 8, 52, 46, C_BTN, C_CYAN, C_CYAN, F_LG, "+", 200 + i, 4);
+    }
+}
+static void updateRiders() {
+    for (int i = 0; i < RIDER_N; i++) {
+        bool on = i == riderCur;
+        char t[RIDER_NAME_LEN + 4]; snprintf(t, sizeof(t), on ? "> %s <" : "%s", riderName[i]);
+        styleBtn(RD.sel[i], on ? C_LIME : C_BTN, on ? C_LIME : C_BORDER, on ? C_INK : C_WHITE, t);
+        char g[24]; riderGovSummary(i, g, sizeof(g)); setText(RD.gov[i], g); setTextCol(RD.gov[i], on ? C_INK : C_GRAY);
+        setTextF(RD.pct[i], "%u%%", (unsigned)riderPct[i]);
+        setTextCol(RD.pct[i], riderPct[i] < 100 ? C_YELLOW : C_WHITE);
+    }
 }
 
 static void updateSettings() {
@@ -1924,6 +1957,13 @@ static void updateWheelie(float pitch, bool isZeroing) {
         int m = fd.commsActive ? (int)lroundf(constrain(fd.vehicleSpeed, 0.0f, 199.0f)) : -1;
         if (m != lastMph) { lastMph = m; if (m < 0) setText(W.mph, "-- MPH"); else setTextF(W.mph, "%d MPH", m); }
     }
+    {   static char rb[40]; static uint8_t lastCur = 255, lastPct = 0;
+        if (riderCur != lastCur || riderPowerPct != lastPct) {
+            lastCur = riderCur; lastPct = riderPowerPct;
+            if (riderPowerPct < 100) snprintf(rb, sizeof(rb), "RIDER %s  %u%% POWER", riderName[riderCur], (unsigned)riderPowerPct);
+            else snprintf(rb, sizeof(rb), "RIDER %s", riderName[riderCur]);
+            setText(W.rider, rb); setTextCol(W.rider, riderPowerPct < 100 ? C_YELLOW : C_GRAY);
+        } }
     bool hold = govMode == GOV_MODE_HOLD; bool obs = false;
     styleBtn(W.mode, hold ? C_CYAN : C_BTN, C_CYAN, hold ? C_INK : C_CYAN, hold ? "HOLD" : "LIMIT");
     {   char hb[10]; fmtAngle(hb, sizeof(hb), holdTargetDeg); setText(W.holdVal, hb); }
@@ -2379,6 +2419,7 @@ void uiInit() {
     buildSdCard();
     buildProfiles();
     buildKeyboard();
+    buildRiders();
     buildPopup();      // above screens, below toast/touch ring
     buildOverlay();
 }
@@ -2422,6 +2463,7 @@ void uiUpdate(float relativePitch, float holdSecs, bool isZeroing) {
         case WIN_SDCARD:      updateSdCard(); break;
         case WIN_PROFILES:    updateProfiles(); break;
         case WIN_KEYBOARD:    updateKeyboard(); break;
+        case WIN_RIDERS:      updateRiders(); break;
         case WIN_DASHBOARD:
         default:              updateDashboard(relativePitch, isZeroing); break;
     }

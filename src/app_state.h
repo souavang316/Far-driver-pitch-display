@@ -15,11 +15,17 @@
 #define LINE_MIN_A 10
 #define LINE_MAX_A 450
 #define CUT_MIN 5.0f
-#define CUT_MAX 25.0f   // ride_0024: this bike+rider tips over on its own somewhere around 35-45 deg -> keep 10+ deg margin
+#define CUT_MAX 17.0f   // = the 22 deg ceiling (GOV_CEILING_DEG) - 5: a higher cutoff would only be overruled by the ceiling.
+                        // Rider set 2026-12-04 (balance point with the rider sat back estimated ~25 deg; was 25)
 #define GOV_MODE_LIMIT 0
 #define GOV_MODE_HOLD  1
 #define HOLD_MIN_DEG 5.0f
-#define HOLD_MAX_DEG 20.0f   // stays at least 5 deg under the highest cutoff
+#define HOLD_MAX_DEG 14.0f   // HOLD target stays at least 3 deg under the cutoff (CUT_MAX - 3)
+// ---- riders (2026-12-04): each has a name, a max power and their own governor settings; last rider is used at boot ----
+#define RIDER_N         4
+#define RIDER_NAME_LEN  17          // 16 characters + terminator (same rules as profile names)
+#define RIDER_PWR_MIN   30          // max power range, % of the dash's full throttle output
+#define RIDER_PWR_STEP  10
 
 enum ActiveWindow {
     WIN_FD_SETTINGS = 0,
@@ -43,6 +49,7 @@ enum ActiveWindow {
     WIN_SDCARD,           // v1.3 SD card: status, delete ride logs, controller backup, format
     WIN_PROFILES,         // v1.3 parameter profiles: ORIGINAL, DASH DEFAULTS, saved profiles
     WIN_KEYBOARD,         // v1.3 on-screen keyboard (profile names)
+    WIN_RIDERS,           // rider profiles: name, max power (dash throttle cap), own governor settings
     WIN_COUNT
 };
 
@@ -133,6 +140,11 @@ extern uint8_t  govMode;
 extern float    holdTargetDeg;
 extern bool     holdActive;
 extern bool     ceilingCut;
+extern char     riderName[RIDER_N][RIDER_NAME_LEN];
+extern uint8_t  riderPct[RIDER_N];
+extern uint8_t  riderCur;
+extern volatile uint8_t riderPowerPct;   // active rider's max power: scales + caps the dash's throttle output
+void riderGovSummary(int i, char* out, int n);   // "HOLD 12/17", "LIMIT 12", "GOV OFF"
 extern float    govRateDps;   // dash BYPASS: relay off, rider's throttle straight to the controller (not saved; off at boot)
 
 extern uint16_t editPhaseAmps, editLineAmps;
