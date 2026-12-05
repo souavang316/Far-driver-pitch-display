@@ -551,6 +551,7 @@ static struct {
     lv_obj_t *thrLbl, *thrOut, *thrIn;
     Btn gov, mode, hMinus, hPlus, test, autoT, gCoast, gBrake, gAngle;
     lv_obj_t *holdLbl, *holdVal;
+    lv_obj_t *mph;
 } W;
 extern float lastThrottleV, lastDacV, lastReqV;   // main.cpp throttle loop
 extern bool  dacOk;
@@ -572,6 +573,7 @@ static void buildWheelie() {
     mkLabel(s, 104, 220, F_SM, C_GRAY, "0");
     W.pitch = mkLabel(s, 120, 142, F_N56, C_LIME, "0.0", 240, LV_TEXT_ALIGN_CENTER);
     mkLabel(s, 210, 200, F_SM, C_GRAY, "DEG", 60, LV_TEXT_ALIGN_CENTER);
+    W.mph = mkLabel(s, 140, 214, F_B32, C_WHITE, "-- MPH", 200, LV_TEXT_ALIGN_CENTER);   // road speed under the angle
     W.tare = mkLabel(s, 140, 112, F_LG, C_CYAN, "TARE ZERO!", 200, LV_TEXT_ALIGN_CENTER);
 
     W.stat = mkLabel(s, 12, 48, F_LG, C_GRAY, "");
@@ -1917,6 +1919,11 @@ static void updateWheelie(float pitch, bool isZeroing) {
     bool near = wheelieGovEnabled && pitch >= targetPitchCut - 10.0f;
     uint32_t pCol = !wheelieGovEnabled ? C_GRAY : (over ? C_RED : (near ? C_YELLOW : C_LIME));
     setTextF(W.pitch, "%.1f", pitch); setTextCol(W.pitch, pCol);
+    {   // road speed from the controller; "--" while it isn't talking
+        static int lastMph = -2;
+        int m = fd.commsActive ? (int)lroundf(constrain(fd.vehicleSpeed, 0.0f, 199.0f)) : -1;
+        if (m != lastMph) { lastMph = m; if (m < 0) setText(W.mph, "-- MPH"); else setTextF(W.mph, "%d MPH", m); }
+    }
     bool hold = govMode == GOV_MODE_HOLD; bool obs = false;
     styleBtn(W.mode, hold ? C_CYAN : C_BTN, C_CYAN, hold ? C_INK : C_CYAN, hold ? "HOLD" : "LIMIT");
     {   char hb[10]; fmtAngle(hb, sizeof(hb), holdTargetDeg); setText(W.holdVal, hb); }

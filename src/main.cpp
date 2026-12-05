@@ -1541,7 +1541,7 @@ static void dacTask(void*) {
 // 1 s before the pop to the landing. Feeds the bike model (how far the front keeps rising after power
 // comes off, how fast it falls, the balance point) that sizes the feather zone, look-ahead and regen.
 // Throttle task -> PSRAM ring (cheap, never blocks). loop() detects pop start/end and hands a copy to
-// the SD writer task: /spotter/pops/pop_NNNN.csv + one summary line in events.txt.
+// the SD writer task: /spotter/pops/session_NNNN.csv (all pops of a power-up) + one summary line in events.txt.
 // ============================================================================
 struct PopS { uint32_t ms; int16_t pitch10, rate10; uint16_t reqMv, outMv, rpm; int16_t phase10, line10; uint8_t brake, cut; int16_t sens10; uint8_t gyroAng; };
 #define POP_RING     1536                   // 15.4 s at 100 Hz
@@ -2602,23 +2602,30 @@ void standAutoTick() {
 
 
 // ---- pop detection + saving (loop task) ----
-static PopS* popCopy = nullptr; static volatile uint32_t popCopyN = 0; static uint32_t popFileNo = 0;
-static char popPath[40];
+// All pops of one power-up go into one file, /spotter/pops/session_NNNN.csv, one row per sample;
+// the first column is the pop number (the same number as the POP line in events.txt) and ms restarts
+// at 0 for each pop. The file is opened, appended and closed per pop, so a power cut can only cost
+// the pop being written.
+static PopS* popCopy = nullptr; static volatile uint32_t popCopyN = 0; static uint32_t popFileNo = 0, popCopyNo = 0;
+static uint32_t popSessNo = 0; static bool popHdrDone = false;
+static char popPath[48];
 static void popWriteJob(void*) {                          // runs in the SD writer task
     SD_MMC.mkdir("/spotter/pops");
-    File f = SD_MMC.open(popPath, FILE_WRITE);
-    if (!f) { eventLog("POP: could not open %s", popPath); popCopyN = 0; return; }
-    f.println("ms,pitch_deg,rate_dps,rider_v,dash_v,rpm,phase_a,line_a,brake,gov_cut,sensor_deg,ang_src");   // pitch_deg = governor angle
-    static char line[112]; uint32_t t0 = popCopy[0].ms; size_t bytes = 0;
+    File f = SD_MMC.open(popPath, popHdrDone ? FILE_APPEND : FILE_WRITE);
+    if (!f) { eventLog("POP %lu: could not open %s", (unsigned long)popCopyNo, popPath); popCopyN = 0; return; }
+    if (!popHdrDone)
+        f.println("pop,ms,pitch_deg,rate_dps,rider_v,dash_v,rpm,phase_a,line_a,brake,gov_cut,sensor_deg,ang_src");   // pitch_deg = governor angle
+    static char line[128]; uint32_t t0 = popCopy[0].ms; size_t bytes = 0;
     for (uint32_t i = 0; i < popCopyN; i++) {
         const PopS& p = popCopy[i];
-        int L = snprintf(line, sizeof(line), "%lu,%.1f,%.1f,%.2f,%.2f,%u,%.1f,%.1f,%u,%u,%.1f,%s\n", (unsigned long)(p.ms - t0), p.pitch10 / 10.0f, p.rate10 / 10.0f,
+        int L = snprintf(line, sizeof(line), "%lu,%lu,%.1f,%.1f,%.2f,%.2f,%u,%.1f,%.1f,%u,%u,%.1f,%s\n", (unsigned long)popCopyNo, (unsigned long)(p.ms - t0), p.pitch10 / 10.0f, p.rate10 / 10.0f,
                          p.reqMv / 1000.0f, p.outMv / 1000.0f, p.rpm, p.phase10 / 10.0f, p.line10 / 10.0f, p.brake, p.cut,
                          p.sens10 / 10.0f, p.gyroAng ? "G" : "S");
         bytes += f.write((const uint8_t*)line, L);
     }
     f.close();
-    eventLog("POP: saved %s (%lu samples, %u bytes)", popPath, (unsigned long)popCopyN, (unsigned)bytes);
+    popHdrDone = true;
+    eventLog("POP %lu: saved to %s (%lu samples, %u bytes)", (unsigned long)popCopyNo, popPath, (unsigned long)popCopyN, (unsigned)bytes);
     popCopyN = 0;
 }
 static void popTick(float pitch) {
@@ -2659,9 +2666,13 @@ static void popTick(float pitch) {
     uint32_t n = w - startW; if (n > POP_RING - 20) { n = POP_RING - 20; startW = w - n; }
     if (popCopyN) { eventLog("POP %lu: not saved to SD (previous pop still being written)", (unsigned long)popFileNo); return; }
     for (uint32_t i = 0; i < n; i++) popCopy[i] = popRing[(startW + i) % POP_RING];
-    popCopyN = n;
-    snprintf(popPath, sizeof(popPath), "/spotter/pops/pop_%04lu.csv", (unsigned long)popFileNo);
-    Preferences pp; pp.begin("pops", false); pp.putULong("n", popFileNo); pp.end();
+    popCopyN = n; popCopyNo = popFileNo;
+    Preferences pp; pp.begin("pops", false); pp.putULong("n", popFileNo);
+    if (!popSessNo) {                                       // first pop since power-up: start a session file
+        popSessNo = pp.getULong("s", 0) + 1; pp.putULong("s", popSessNo);
+        snprintf(popPath, sizeof(popPath), "/spotter/pops/session_%04lu.csv", (unsigned long)popSessNo);
+    }
+    pp.end();
     if (!logRunInWriter(popWriteJob, nullptr)) { eventLog("POP %lu: SD writer busy, not saved", (unsigned long)popFileNo); popCopyN = 0; }
 }
 
