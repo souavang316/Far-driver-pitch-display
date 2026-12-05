@@ -125,7 +125,12 @@ SensorQMI8658 qmi;
 IMUdata acc;                         // dash IMU accelerometer: screen flip only
 Preferences prefs;
 
-float pitchAngle        = 0.0f;     // PUBLISHED angle the governor uses: frame sensor ONLY (no dash IMU fallback)
+float pitchAngle        = 0.0f;     // the frame sensor's OWN angle (its game rotation vector / RVC); logged as pitch_deg
+// The angle the governor uses (relPitchNow): the dash's angle from the frame sensor's raw gyro + accelerometer
+// (frame_fusion, pitchGyroNow) whenever that is trustworthy, otherwise the sensor's own angle. Frame sensor ONLY
+// either way (no dash IMU fallback). Published by imuTask (publishGovAngle).
+static volatile float govAngle = 0.0f;
+volatile bool govAngleGyro = false;                        // govAngle came from the dash gyro angle (log: ang_src G/S)
 // ---- frame sensor state (details in the 'Frame sensor' section) ----
 volatile bool extSeen = false;               // a frame sensor has talked since boot
 bool extCalibrated = false;
@@ -681,9 +686,12 @@ static void sh2OnReport(const Sh2Report& r) {
         bool spd = speedSrcOk;
         ffAccel(r.v[0], r.v[1], r.v[2], spd ? accelTiltAccG() : NAN, spd && fd.motorRPM <= 30, now);
         // once, while parked: the accelerometer and the orientation must agree on "down", or the two
-        // halves of the SH-2 data don't share axes and the gyro angle can't be trusted
+        // halves of the SH-2 data don't share axes and the gyro angle can't be trusted. Only after a full
+        // second of real stillness (ffImuStill): one quiet-looking sample is not enough - on ride 60 the
+        // check fired while the front was being held up and moved by hand, read 8.3 deg (a hand push leans
+        // the accelerometer without changing its 1 g) and blocked a gyro that then matched four lifts.
         float am = sqrtf(r.v[0] * r.v[0] + r.v[1] * r.v[1] + r.v[2] * r.v[2]);
-        if (!sh2Checked && frameMode == FMODE_SH2 && now - frameLockMs > 2000 && sh2GyroMag < 2.0f && fabsf(am - 9.81f) < 0.3f) {
+        if (!sh2Checked && frameMode == FMODE_SH2 && now - frameLockMs > 2000 && ffImuStill() && fabsf(am - 9.81f) < 0.3f) {
             sh2Checked = true;
             float g[3]; extSnapshot(g, nullptr); normalize(g);
             float a[3] = { r.v[0] / am, r.v[1] / am, r.v[2] / am };
@@ -775,6 +783,7 @@ static void frameRxPoll() {
 }
 // Called by imuTask every 3 ms: publish the frame-sensor angle and its freshness.
 // No frame sensor -> pitchAngle stays put and imuBeatMs never advances -> governor faults (idle).
+static void publishGovAngle(uint32_t now);   // below: needs the gyro-rate proof
 static void publishAngle() {
     uint32_t now = millis();
     if (extSeen) {
@@ -795,8 +804,10 @@ static void publishAngle() {
         if (isfinite(a)) pitchAngle = a;
         if (extCalibrated && isfinite(a) && extTrustedPkt && extAgeMs(now) < FRAME_STALE_MS) imuBeatMs = now;
     }
+    publishGovAngle(now);
 }
-float relPitchNow() { return pitchAngle; }
+float relPitchNow() { return govAngle; }                // the governor's angle (see govAngle)
+float sensorPitchNow() { return pitchAngle; }           // the frame sensor's own angle (ANGLE TEST "raw", gyro proof)
 float pitchCorrNow() { return pitchAngle - accelTiltDeg(); }   // frame angle minus the modelled acceleration tilt (LOGGED ONLY: the governor still uses relPitchNow)
 float pitchGyroNow() { return frameMode == FMODE_SH2 ? ffPitch(millis()) : NAN; }   // dash gyro angle, SH-2 only (LOGGED ONLY)
 // ---- gyro pitch rate for the governor ----
@@ -819,22 +830,56 @@ static void gyroRateSet(bool ok, const char* why) {
     eventLog(ok ? "GOVERNOR: gyro pitch rate PROVEN (%s) -> the governor now uses the gyro's rate"
                 : "GOVERNOR: gyro pitch rate NOT trusted (%s) -> the governor uses the angle's rate", why);
 }
+// Still to still: the window starts at a moment the front is steady and is judged only once the front
+// has moved 8+ deg and is steady again. (Judging mid-motion, as before, read the gyro ~10 % high - the
+// sensor's angle report trails its gyro by a few ms - and windows that began mid-lift read it 25-30 %
+// low: on the bench it flipped PROVEN / NOT trusted five times in two minutes of hand lifts. A window
+// that spanned a CALIBRATE or ZERO compared across a jump in the angle's reference: +2.4 vs -8.0.)
 static void gyroRateVerify(uint32_t now) {                  // imuTask, every 3 ms
-    static uint32_t t0 = 0, lastMs = 0; static float a0 = 0, gInt = 0;
+    static uint32_t t0 = 0, lastMs = 0, quietSince = 0, ver = 0; static float a0 = 0, gInt = 0; static bool moved = false;
     bool still = fd.commsActive && fd.motorRPM == 0;
     if (!(frameMode == FMODE_SH2 && extCalibrated && ffRateFresh(now) && isfinite(pitchAngle) && still && extAgeMs(now) < FRAME_STALE_MS)) {
-        t0 = 0; return;
+        t0 = 0; quietSince = 0; return;
     }
     float dt = (lastMs && now - lastMs < 50) ? (now - lastMs) / 1000.0f : 0.0f; lastMs = now;
-    float da = t0 ? pitchAngle - a0 : 0.0f;
-    if (!t0 || now - t0 > 6000 || (now - t0 > 3000 && fabsf(da) < 2.0f)) { t0 = now; a0 = pitchAngle; gInt = 0; return; }
-    gInt += ffRateDps() * dt;
-    if (fabsf(da) >= 8.0f) {
+    float rate = ffRateDps();
+    if (fabsf(rate) >= 3.0f) quietSince = 0; else if (!quietSince) quietSince = now;
+    bool steady = quietSince && now - quietSince >= 300;
+    if (t0 && ver != extCalVer) t0 = 0;                     // CALIBRATE / ZERO moved the angle's reference
+    if (!t0 || now - t0 > 10000 || (steady && !moved)) {   // (re)start at a steady moment
+        if (steady) { t0 = now; a0 = pitchAngle; gInt = 0; moved = false; ver = extCalVer; } else t0 = 0;
+        return;
+    }
+    gInt += rate * dt;
+    float da = pitchAngle - a0;
+    if (fabsf(da) >= 8.0f) moved = true;
+    if (moved && steady) {
         bool match = gInt * da > 0.0f && fabsf(gInt - da) <= 0.25f * fabsf(da);
         char why[72]; snprintf(why, sizeof(why), "lift %+.1f deg, gyro %+.1f deg", da, gInt);
         gyroRateSet(match, why);
         t0 = 0;
     }
+}
+// Governor angle. The dash gyro angle ignores the wheel's acceleration and leaned turns, which the sensor's
+// own angle does not: rides 61/62 hard launches read +8.5..+9.5 deg on the sensor and +1..+4 on the gyro
+// angle; slow U-turns +6..+8 on the sensor and ~0 on the gyro angle (LIMIT is 12). It is used only while
+// everything it rests on holds: SH-2 link, calibrated, gyro rate PROVEN (which also means the SH-2 axis
+// check passed) and the gyro angle running. Otherwise the sensor's own angle, as before. On a switch the
+// difference between the two fades out (tau 0.3 s) instead of stepping: up to ~8 deg apart on a launch.
+#define GOV_ANG_BLEND_S 0.3f
+static void publishGovAngle(uint32_t now) {
+    static uint32_t lastMs = 0; static float off = 0.0f; static bool wasGyro = false, have = false;
+    float gyr = pitchGyroNow();
+    bool useGyro = gyroRateOk && extCalibrated && frameMode == FMODE_SH2 && isfinite(gyr) && !sh2AxisBad;
+    float src = useGyro ? gyr : pitchAngle;
+    if (!isfinite(src)) return;
+    float dt = (lastMs && now - lastMs < 200) ? (now - lastMs) / 1000.0f : 0.0f; lastMs = now;
+    if (have && useGyro != wasGyro) off = govAngle - src;             // hand over from where the output was
+    wasGyro = useGyro; have = true;
+    off -= off * (dt / (GOV_ANG_BLEND_S + dt));
+    if (fabsf(off) < 0.01f) off = 0.0f;
+    govAngle = src + off;
+    govAngleGyro = useGyro;
 }
 bool govGyroRate(float& dps) {                              // throttle task: the gyro's pitch rate, if proven and fresh
     if (!gyroRateOk || frameMode != FMODE_SH2 || !ffRateFresh(millis())) return false;
@@ -847,6 +892,12 @@ static uint32_t fBytesPS = 0, fPktsPS = 0, fBadPS = 0;
 static void frameLinkTick() {                             // called from loop(): per-second rates
     static uint32_t t0 = 0, b0 = 0, p0 = 0, e0 = 0;
     uint32_t now = millis();
+    {   static bool lastA = false; static uint32_t lastLogA = 0, flipsA = 0;     // governor angle source changes (rate-limited log)
+        bool a = govAngleGyro;
+        if (a != lastA) { lastA = a; flipsA++;
+            if (now - lastLogA > 5000) { lastLogA = now;
+                eventLog("GOVERNOR: angle now from %s (%u source changes so far)", a ? "the dash GYRO angle" : "the sensor's own angle", (unsigned)flipsA); } }
+    }
     {   static bool lastSrc = false; static uint32_t lastLog = 0, flips = 0;   // governor rate source changes (rate-limited log)
         bool src = govRateFromGyro;
         if (src != lastSrc) { lastSrc = src; flips++;
@@ -858,7 +909,7 @@ static void frameLinkTick() {                             // called from loop():
         bool bad = frameMode == FMODE_SH2 && fd.commsActive && fd.motorRPM > 150 && ffImuStill();
         if (bad && !was) { wrong++;
             if (now - lastLog > 30000) { lastLog = now;
-                eventLog("FRAME SENSOR: sensor says PARKED but the wheel turns at %u rpm (%u times so far)", (unsigned)fd.motorRPM, (unsigned)wrong); } }
+                eventLog("FRAME SENSOR: sensor says STOPPED but the wheel turns at %u rpm (%u times so far; expected on a stand, wrong on the road)", (unsigned)fd.motorRPM, (unsigned)wrong); } }
         was = bad;
     }
     if (gyroRateSave) {
@@ -2108,7 +2159,7 @@ static void angBegin(uint8_t k, uint32_t now, uint16_t rpm) {
     p.t0 = p.t1 = now; p.r0 = p.r1 = rpm; p.aMax = -1e9f; p.aMin = 1e9f;
 }
 static void angSample(uint8_t k, uint32_t now, uint16_t rpm) {
-    AngPh& p = angPh[k]; float a = relPitchNow();
+    AngPh& p = angPh[k]; float a = sensorPitchNow();     // "raw" = the sensor's own angle (the governor may use the gyro angle)
     if (isfinite(a)) {
         float m = accelTiltDeg(), y = a - angRest(), yc = y - m;
         angSxx += m * m; angSxy += y * m; angSxyC += yc * m; angSyy += y * y; angSyyC += yc * yc; angSn++;
@@ -2377,7 +2428,7 @@ void standAutoTick() {
         standCut = true;
         if (handsOff && !brk && rpm < AUTO_STOP_RPM && relayOn) { if (!auArmSince) { auArmSince = now; angRestN = 0; angRestSum = 0; angRestGN = 0; angRestGSum = 0; } }
         else auArmSince = 0;
-        if (auArmSince) { float a = relPitchNow(); if (isfinite(a)) { angRestSum += a; angRestN++; }   // resting angle (ANGLE TEST baseline)
+        if (auArmSince) { float a = sensorPitchNow(); if (isfinite(a)) { angRestSum += a; angRestN++; }   // resting angle (ANGLE TEST baseline)
                           float g = pitchGyroNow(); if (isfinite(g)) { angRestGSum += g; angRestGN++; } }
         if (auArmSince && now - auArmSince >= AUTO_ARM_MS) {
             auArmSince = 0; auRpmPrev = rpm; auRpmPrevMs = now; auRpmRate = 0; auCutWhy[0] = 0;
@@ -3390,7 +3441,7 @@ void loop() {
 
     CRUMB(2);
     if (imuReady) updateScreenFlip();                    // dash IMU: screen flip only
-    float relativePitch = relPitchNow();                 // + = wheelie direction (frame sensor only)
+    float relativePitch = relPitchNow();                 // + = wheelie direction (governor angle, frame sensor only)
     frameLinkTick();
     {   // frame sensor health log
         static uint32_t lastChk = 0, lastStatLog = 0, statBad = 0;
@@ -3466,7 +3517,7 @@ void loop() {
         if (phoneTakeTimeSync()) clockSaveToRtc();
     }
     CRUMB(6); clockTick();
-    CRUMB(7); logTick(relativePitch, wheelieGovEnabled && relativePitch >= targetPitchCut, lastThrottleV, lastDacV);
+    CRUMB(7); logTick(pitchAngle, wheelieGovEnabled && relativePitch >= targetPitchCut, lastThrottleV, lastDacV);   // pitch_deg = sensor's own angle
 
     static unsigned long lastRender = 0;
     if (forceRender || millis() - lastRender > 33) {     // ~30 Hz value updates (was 20 Hz)

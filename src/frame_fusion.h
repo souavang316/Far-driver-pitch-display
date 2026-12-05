@@ -1,5 +1,6 @@
 #pragma once
-// Dash-side frame pitch from the BNO08x's raw gyro + accelerometer (SH-2 mode only). LOGGED ONLY:
+// Dash-side frame pitch from the BNO08x's raw gyro + accelerometer (SH-2 mode only). All three gyro axes
+// carry an estimate of "up"; pitch and pitch rate are read from it, so leaning into a turn is not pitch. LOGGED ONLY:
 // the governor still uses the sensor's own angle (relPitchNow) until ride logs prove this one.
 //
 // Why: the sensor's own fusion trusts its accelerometer for "down", and wheel acceleration tilts that
@@ -26,6 +27,10 @@
 #define FF_MAX_PULL_DPS 1.0f    // fastest the accelerometer may move the angle while moving, deg/s: a spinning
 #endif                          //  rear wheel (wheel accel >> real accel) can only drag it ~1 deg per second
 #define FF_MAX_PULL_STOP_DPS 20.0f
+// Lean part of the up estimate: gyro drift trimmed by the accelerometer slowly, never while turning
+#define FF_TAU_ROLL_S        10.0f
+#define FF_MAX_PULL_ROLL_DPS 0.5f
+#define FF_ROLL_YAW_DPS      10.0f
 // No speed source (a controller that tells the dash nothing, wheelAccG = NAN): the wheel's acceleration
 // can't be taken out, so the accelerometer is trusted less while moving: a slower, weaker pull. A launch
 // then leaks in far less than in the sensor's own fusion (sim: ~1.5-3 deg instead of ~7 deg).

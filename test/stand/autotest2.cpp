@@ -28,7 +28,8 @@ static float fdMphPerRpm() { return 0.0062f; }   // real bike: 2.50-10 tire, 65/
 #define GND_RAMP_SLOW 2.5f
 static uint8_t standPresetIdx = 0;
 #define standSelPct (STAND_PRESETS[standPresetIdx].pct)
-static float simPitch=0; static float relPitchNow(){ return simPitch; }   // frame-sensor angle (ANGLE TEST)
+static float simPitch=0; static float relPitchNow(){ return simPitch; }   // governor angle
+static float sensorPitchNow(){ return simPitch; }                          // frame sensor's own angle (ANGLE TEST "raw"); same on the stand
 static int beeps=0; static void auBeep(bool){ beeps++; }
 static float simGyro=NAN; static float pitchGyroNow(){ return simGyro; }   // dash gyro angle (SH-2 only; NAN = not available)
 #include "../../src/accel_tilt.cpp"   // wheel-acceleration tilt model (ANGLE TEST verdict)

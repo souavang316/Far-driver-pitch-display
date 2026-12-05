@@ -43,11 +43,16 @@ struct Sim {
     std::vector<double> wheelHist;           // wheel accel history, for the lag
     // per step inputs
     double th = 0, thDot = 0, aFwd = 0;      // true pitch (deg), pitch rate (deg/s), forward accel (g)
+    double psi = 0, yawRate = 0, phi = 0;    // heading (deg), turn rate (deg/s), lean (deg, + = right side down)
+    double v = 0;                            // speed, m/s (for the turn's centripetal acceleration)
+    bool haveS = false; M3 Sprev;            // last sensor->world, to differentiate into the gyro reading
+    double rateErrMax = 0;                   // worst |ffRateDps - true pitch rate| while gyro runs
     double wheelOverride = NAN;              // wheelspin: what the wheel says instead of aFwd (g)
     bool stopped = true;
+    bool wheelLocked = false;                // rear wheel locked: the controller says 0 rpm, the bike still slides
     uint32_t ms = 0; long stepN = 0; int gapSteps = 0;
     double rmsS = 0, maxErr = 0; int n = 0;
-    M3 sensorToWorld() const { return mul(rotY(-th * D2R), mount); }
+    M3 sensorToWorld() const { return mul(rotZ(psi * D2R), mul(rotX(phi * D2R), mul(rotY(-th * D2R), mount))); }
     void upVec(double th_, float out[3]) const {
         M3 R = mul(rotY(-th_ * D2R), mount); double ez[3] = {0,0,1}, u[3]; app(tr(R), ez, u);
         for (int i=0;i<3;i++) out[i] = (float)u[i];
@@ -61,8 +66,12 @@ struct Sim {
     void step(double dt) {                   // 200 Hz: one gyro + one accel sample
         std::normal_distribution<double> N(0, 1);
         ms += (uint32_t)lround(dt * 1000);
-        M3 Rsb = tr(mount);                  // bike -> sensor
-        double wb[3] = {0, -thDot * D2R, 0}, ws[3]; app(Rsb, wb, ws);
+        psi += yawRate * dt;
+        if (!stopped) v += aFwd * G * dt; else v = 0;
+        M3 S = sensorToWorld();               // gyro = the sensor's own turn since the last step (pitch, lean, yaw)
+        if (!haveS) { Sprev = S; haveS = true; }
+        M3 dR = mul(tr(Sprev), S); Sprev = S;
+        double ws[3] = { (dR.m[2][1] - dR.m[1][2]) / (2 * dt), (dR.m[0][2] - dR.m[2][0]) / (2 * dt), (dR.m[1][0] - dR.m[0][1]) / (2 * dt) };
         for (int i=0;i<3;i++) ws[i] = gyroSign * ws[i] + (biasDps + gyroNoiseDps * N(rng)) * D2R;
         stepN++;
         bool drop = dropEvery > 0 && stepN % (long)dropEvery == 0;
@@ -70,7 +79,8 @@ struct Sim {
         gapSteps = drop ? gapSteps + 1 : 0;
         if (gapSteps > 8) gapSteps = 100;    // longer than the SH-2 handler accepts: it passes dt = 0
         double bump = bumpG > 0 ? bumpG * N(rng) : 0;
-        double fw[3] = { aFwd * G, 0, G * (1 + bump) }, fs[3];
+        double h = psi * D2R, cen = v * yawRate * D2R;       // centripetal, towards the inside of the turn
+        double fw[3] = { aFwd * G * cos(h) - cen * sin(h), aFwd * G * sin(h) + cen * cos(h), G * (1 + bump) }, fs[3];
         app(tr(sensorToWorld()), fw, fs);
         double vib = stopped ? 0 : vibG;
         for (int i=0;i<3;i++) fs[i] += (accNoiseG + vib) * G * N(rng);
@@ -78,8 +88,9 @@ struct Sim {
         wheelHist.push_back(wheel);
         size_t lagN = (size_t)lround(lagS / dt);
         double wheelLate = wheelHist.size() > lagN ? wheelHist[wheelHist.size() - 1 - lagN] : 0;
-        ffAccel((float)fs[0], (float)fs[1], (float)fs[2], noSpeed ? NAN : (float)wheelLate, noSpeed ? false : stopped, ms);
+        ffAccel((float)fs[0], (float)fs[1], (float)fs[2], noSpeed ? NAN : (float)wheelLate, noSpeed ? false : (stopped || wheelLocked), ms);
         float p = ffPitch(ms);
+        if (std::isfinite(p) && n > 0) rateErrMax = fmax(rateErrMax, fabs(ffRateDps() - thDot));
         if (std::isfinite(p)) { double e = p - th; rmsS += e*e; n++; if (fabs(e) > maxErr) maxErr = fabs(e); }
     }
     void axis(float n[3]) const {            // the wheelie axis CALIBRATE derives (level up x lifted up)
@@ -87,7 +98,7 @@ struct Sim {
         n[0] = g0[1]*lift[2]-g0[2]*lift[1]; n[1] = g0[2]*lift[0]-g0[0]*lift[2]; n[2] = g0[0]*lift[1]-g0[1]*lift[0];
         float m = sqrtf(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]); for (int i=0;i<3;i++) n[i] /= m;
     }
-    void resetStats() { rmsS = 0; maxErr = 0; n = 0; }
+    void resetStats() { rmsS = 0; maxErr = 0; n = 0; rateErrMax = 0; }
     double rms() const { return n ? sqrt(rmsS / n) : NAN; }
 };
 
@@ -266,6 +277,76 @@ int main() {
         s.stopped = false; s.aFwd = -0.5; for (double t = 0; t < 1.0; t += DT) s.step(DT);
         s.aFwd = 0; s.stopped = true; for (double t = 0; t < 2; t += DT) s.step(DT);  // the late wheel signal still says -0.5 g
         check(s.maxErr < 0.5, "hard brake to a stop: no jump after the wheel stops", s.maxErr); }
+    for (int run = 0; run < 4; run++) {   // U-turn at walking-to-jogging pace, leaned in, like turning round between ANGLE TEST runs
+        int ns = run & 1; double spinUp = run < 2 ? 1.0 : 3.0;                                  // ~1 or ~3 m/s
+        Sim s; s.mount = mul(rotY(12 * D2R), mul(rotZ(90 * D2R), rotX(180 * D2R))); s.noSpeed = ns; s.vibG = 0.05;
+        s.calibrate(); settle(s, 3);
+        s.stopped = false; s.aFwd = 0.1; for (double t = 0; t < spinUp; t += DT) s.step(DT);
+        s.aFwd = 0; s.resetStats();
+        for (int dir : {1, -1}) {
+            double yr = 60 * dir, lean = atan(s.v * yr * D2R / G) / D2R;
+            for (double t = 0; t < 0.5; t += DT) { s.phi = -lean * t / 0.5; s.step(DT); }        // lean in
+            s.yawRate = yr; for (double t = 0; t < 3.0; t += DT) s.step(DT);                      // 180 deg of turn
+            s.yawRate = 0; for (double t = 0; t < 0.5; t += DT) { s.phi = -lean * (1 - t / 0.5); s.step(DT); }
+            s.phi = 0;
+        }
+        printf("  U-turns both ways at %.1f m/s, %.0f deg lean%s: pitch max error %.2f deg, rate max error %.2f deg/s\n",
+               s.v, fabs(atan(s.v * 60 * D2R / G) / D2R), ns ? " (no speed source)" : "", s.maxErr, s.rateErrMax);
+        char m1[96]; snprintf(m1, sizeof m1, "U-turns%s: gyro angle within 1.5 deg (turning is not pitch)", ns ? " (no speed)" : "");
+        check(s.maxErr < 1.5, m1, s.maxErr);
+        char m2[96]; snprintf(m2, sizeof m2, "U-turns%s: pitch rate within 1.5 deg/s (governor rate)", ns ? " (no speed)" : "");
+        check(s.rateErrMax < 1.5, m2, s.rateErrMax);
+    }
+    for (double bias : {0.1, 0.3}) {   // a minute of riding about: S-bends and U-turns, gyro drifting on every axis
+        Sim s; s.mount = rotZ(0); s.vibG = 0.05; s.biasDps = bias; s.calibrate(); settle(s, 3);
+        s.stopped = false; s.aFwd = 0.1; for (double t = 0; t < 3.0; t += DT) s.step(DT);
+        s.aFwd = 0; s.resetStats();
+        for (int k = 0; k < 10; k++) {
+            double yr = (k % 2 ? -45 : 45), lean = atan(s.v * yr * D2R / G) / D2R;
+            for (double t = 0; t < 0.5; t += DT) { s.phi = -lean * t / 0.5; s.step(DT); }
+            s.yawRate = yr; for (double t = 0; t < 2.0 + k % 3; t += DT) s.step(DT);
+            s.yawRate = 0; for (double t = 0; t < 0.5; t += DT) { s.phi = -lean * (1 - t / 0.5); s.step(DT); }
+            s.phi = 0; for (double t = 0; t < 2.0; t += DT) s.step(DT);
+        }
+        printf("  60 s of bends at %.1f m/s with %.1f deg/s gyro drift: pitch max error %.2f deg, rate max error %.2f deg/s\n", s.v, bias, s.maxErr, s.rateErrMax);
+        double la = bias < 0.2 ? 1.5 : 3.0, lr = bias < 0.2 ? 1.5 : 2.5;   // 0.3 deg/s on all axes: pessimistic for a BNO08x
+        char m1[96], m2[96];
+        snprintf(m1, sizeof m1, "a minute of bends, gyro drift %.1f deg/s: angle within %.1f deg", bias, la);
+        snprintf(m2, sizeof m2, "a minute of bends, gyro drift %.1f deg/s: rate within %.1f deg/s", bias, lr);
+        check(s.maxErr < la, m1, s.maxErr);
+        check(s.rateErrMax < lr, m2, s.rateErrMax);
+    }
+    {   // a wheelie while turning: the pitch rate must still be the pitch rate
+        Sim s; s.mount = rotZ(0); s.calibrate(); settle(s, 3);
+        s.stopped = false; s.aFwd = 0.15; for (double t = 0; t < 1.0; t += DT) s.step(DT);
+        s.phi = -10; s.yawRate = 30; for (double t = 0; t < 0.2; t += DT) s.step(DT);
+        s.resetStats();
+        for (double t = 0; t < 1.0; t += DT) { s.thDot = 20; s.th += 20 * DT; s.step(DT); }
+        s.thDot = 0; for (double t = 0; t < 0.5; t += DT) s.step(DT);
+        check(s.rateErrMax < 1.5, "wheelie to 20 deg in a 30 deg/s leaned turn: rate within 1.5 deg/s", s.rateErrMax);
+        check(s.maxErr < 1.5, "wheelie to 20 deg in a leaned turn: angle within 1.5 deg", s.maxErr);
+    }
+    {   // ANGLE TEST stop on ride 61: the rear wheel locks, reads 0 rpm, the bike slides on at -0.5 g
+        Sim s; s.mount = rotZ(0); s.calibrate(); settle(s, 3);
+        s.stopped = false; s.aFwd = 0.2; for (double t = 0; t < 2.0; t += DT) s.step(DT);
+        s.resetStats();
+        s.aFwd = -0.5; for (double t = 0; t < 0.4; t += DT) s.step(DT);
+        s.wheelLocked = true; for (double t = 0; t < 0.6; t += DT) s.step(DT);                 // sliding, wheel at 0
+        s.wheelLocked = false; s.aFwd = 0; s.stopped = true; for (double t = 0; t < 3; t += DT) s.step(DT);
+        check(s.maxErr < 1.5, "rear wheel locks 0.6 s before the bike stops (-0.5 g): no dip", s.maxErr);
+    }
+    {   // walking-pace U-turn with the controller already reporting 0 rpm
+        Sim s; s.mount = rotZ(0); s.vibG = 0.05; s.calibrate(); settle(s, 3);
+        s.stopped = false; s.aFwd = 0.05; for (double t = 0; t < 1.0; t += DT) s.step(DT);     // ~0.5 m/s
+        s.aFwd = 0; s.wheelLocked = true; s.resetStats();
+        double yr = 90, lean = atan(s.v * yr * D2R / G) / D2R;
+        for (double t = 0; t < 0.3; t += DT) { s.phi = -lean * t / 0.3; s.step(DT); }
+        s.yawRate = yr; for (double t = 0; t < 2.0; t += DT) s.step(DT);
+        s.yawRate = 0; for (double t = 0; t < 0.3; t += DT) { s.phi = -lean * (1 - t / 0.3); s.step(DT); }
+        s.phi = 0; for (double t = 0; t < 1.0; t += DT) s.step(DT);
+        check(s.maxErr < 1.5, "walking-pace U-turn, controller says 0 rpm: angle within 1.5 deg", s.maxErr);
+        check(s.rateErrMax < 1.5, "walking-pace U-turn, controller says 0 rpm: rate within 1.5 deg/s", s.rateErrMax);
+    }
     for (double lag : {0.25, 0.6}) {
         Sim s; s.mount = rotZ(0); s.lagS = lag; s.calibrate(); settle(s, 3); s.resetStats();
         launchCoast(s, 0.25, 2.5, -0.05, 12);

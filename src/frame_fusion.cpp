@@ -30,6 +30,26 @@ void ffQuatToPitchRoll(const float q[4], float& pDeg, float& rDeg) {
 static float ffG0[3] = {0, 0, 1}, ffN[3] = {1, 0, 0};
 static bool ffFrame = false, ffInit = false;
 static float ffTh = 0.0f, ffRate = 0.0f;
+// The dash's estimate of "up" in the sensor's frame, carried by all three gyro axes. Pitch and pitch rate
+// come from it. (Integrating only the gyro axis along the wheelie axis is wrong whenever the bike leans:
+// in a leaned turn part of the turning rate lies along that axis, yaw rate x sin(lean). Two slow U-turns
+// between ANGLE TEST runs read +15..+40 deg that way on ride 60.)
+static float ffU[3] = {0, 0, 1};
+
+static void cross3(const float a[3], const float b[3], float o[3]) {
+    o[0] = a[1] * b[2] - a[2] * b[1]; o[1] = a[2] * b[0] - a[0] * b[2]; o[2] = a[0] * b[1] - a[1] * b[0];
+}
+static bool norm3(float v[3]) {
+    float m = sqrtf(dot3(v, v)); if (!(m > 1e-6f)) return false;
+    for (int i = 0; i < 3; i++) v[i] /= m;
+    return true;
+}
+static void ffTurnU(const float axis[3], float rad) {    // turn the up estimate by rad about a unit axis (small angle)
+    float c[3]; cross3(axis, ffU, c);
+    float u[3] = { ffU[0] + rad * c[0], ffU[1] + rad * c[1], ffU[2] + rad * c[2] };
+    if (norm3(u)) for (int i = 0; i < 3; i++) ffU[i] = u[i];
+}
+static void ffPitchFromU() { float p = ffVecPitch(ffU, ffG0, ffN); if (isfinite(p)) ffTh = p; }
 static uint32_t ffGyroMs = 0, ffAccMs = 0, ffHistMs = 0;
 #define FF_HIST_N    48                    // one entry per 10 ms -> 480 ms of history (> FF_LAG_MS)
 #define FF_HIST_STEP 10
@@ -74,10 +94,20 @@ void ffGyro(float gx, float gy, float gz, float dt, uint32_t nowMs) {
     }
     ffGyroAnyMs = nowMs ? nowMs : 1;
     if (!ffFrame) return;
-    ffRate = -dot3(w, ffN) * R2D;
     ffGyroMs = nowMs ? nowMs : 1;
-    if (!ffInit) return;
-    if (dt > 0.0f && dt < 0.05f) ffTh += ffRate * dt;
+    if (!ffInit) { ffRate = -dot3(w, ffN) * R2D; return; }   // no attitude yet: the axis rate (exact with no lean)
+    // "up" seen from the sensor turns opposite to the sensor: du/dt = -w x u. The pitch rate is how fast
+    // that moves the angle within the pitch plane: (p x du/dt) . n / |p|^2, p = u without its n part.
+    // Pure pitch gives -w.n as before; a turn about the true vertical gives 0, however far the bike leans.
+    float ud[3]; cross3(w, ffU, ud); for (int i = 0; i < 3; i++) ud[i] = -ud[i];
+    float un = dot3(ffU, ffN), pv[3] = { ffU[0] - un * ffN[0], ffU[1] - un * ffN[1], ffU[2] - un * ffN[2] };
+    float pm2 = dot3(pv, pv), pc[3]; cross3(pv, ud, pc);
+    ffRate = pm2 > 0.04f ? dot3(pc, ffN) / pm2 * R2D : -dot3(w, ffN) * R2D;   // (front past ~78 deg: axis rate)
+    if (dt > 0.0f && dt < 0.05f) {
+        float u[3] = { ffU[0] + ud[0] * dt, ffU[1] + ud[1] * dt, ffU[2] + ud[2] * dt };
+        if (norm3(u)) for (int i = 0; i < 3; i++) ffU[i] = u[i];
+        ffPitchFromU();
+    }
 }
 
 static void ffStillTrack(const float a[3], uint32_t nowMs) {
@@ -113,7 +143,10 @@ void ffAccel(float ax, float ay, float az, float wheelAccG, bool wheelStopped, u
                                                             //  whatever the late rpm slope still says
     float tilt = atanf(wa) * R2D;                     // how far the wheel's acceleration leans the accel vector
     if (!ffInit) {                                    // start from the accelerometer (the bike is normally parked)
-        ffTh = thA - tilt; ffInit = true; ffAccMs = ffHistMs = nowMs; ffHead = ffCount = 0;
+        for (int i = 0; i < 3; i++) ffU[i] = a[i];
+        if (!norm3(ffU)) return;
+        ffTurnU(ffN, -tilt / R2D);                    // minus the wheel's acceleration lean
+        ffPitchFromU(); ffInit = true; ffAccMs = ffHistMs = nowMs; ffHead = ffCount = 0;
         return;
     }
     float dt = (nowMs - ffAccMs) / 1000.0f; ffAccMs = nowMs;
@@ -137,16 +170,37 @@ void ffAccel(float ax, float ay, float az, float wheelAccG, bool wheelStopped, u
     // one wins by the full tilt (~14 deg on a hard launch); on a stand the second one does.
     float errWheel = (old->thA - tilt) - old->th, errNone = old->thA - old->th;
     float err = fabsf(errNone) < fabsf(errWheel) ? errNone : errWheel;
-    if (wheelStopped) err = thA - ffTh;               // stopped: no acceleration now, so compare NOW (the reading
+    // The fast settle needs the bike really still, not just the wheel: a rear wheel locked under hard braking
+    // reads 0 rpm while the bike still decelerates (ride 61 ANGLE TEST stops: -0.5 g, the angle was dragged
+    // -9 deg), and at walking pace in a U-turn the controller already reports 0 rpm. The sensor's own
+    // stillness (1 s of quiet gyro + accelerometer) confirms it.
+    const bool settle = wheelStopped && ffStill;
+    if (settle) err = thA - ffTh;                     // stopped: no acceleration now, so compare NOW (the reading
                                                       //  from 0.4 s ago may still hold the braking / coasting tilt)
     float amag = sqrtf(dot3(a, a)) / 9.80665f;
     float dev = fabsf(amag - sqrtf(1.0f + wa * wa));
     float w = dev <= FF_GATE_LO_G ? 1.0f : (dev >= FF_GATE_HI_G ? 0.0f : (FF_GATE_HI_G - dev) / (FF_GATE_HI_G - FF_GATE_LO_G));
-    bool still = wheelStopped && fabsf(ffRate) < 5.0f;
+    bool still = settle && fabsf(ffRate) < 5.0f;
     float tau = still ? FF_TAU_STOP_S : (speed ? FF_TAU_S : FF_TAU_NOSPEED_S);
     float lim = (still ? FF_MAX_PULL_STOP_DPS : (speed ? FF_MAX_PULL_DPS : FF_MAX_PULL_NOSPEED_DPS)) * dt;
     float pull = err * w * dt / (tau + dt);
-    ffTh += pull > lim ? lim : (pull < -lim ? -lim : pull);
+    pull = pull > lim ? lim : (pull < -lim ? -lim : pull);
+    ffTurnU(ffN, pull / R2D);                         // pitch part of "up": about the wheelie axis
+    // Sideways part of "up" (lean): the gyro carries it; the accelerometer only trims gyro drift out of it,
+    // slowly, and not while turning (in a turn the accelerometer leans with the bike). It matters only for
+    // keeping turning out of the pitch rate. Stopped: settle it as fast as the pitch part.
+    float yawDps = fabsf(dot3(ffGLast, ffU)) * R2D;
+    float fax[3]; cross3(ffN, ffU, fax);
+    if (norm3(fax) && (still || yawDps < FF_ROLL_YAW_DPS)) {
+        float er = ffVecPitch(a, ffU, fax);
+        if (isfinite(er)) {
+            float rt = still ? FF_TAU_STOP_S : FF_TAU_ROLL_S, rl = (still ? FF_MAX_PULL_STOP_DPS : FF_MAX_PULL_ROLL_DPS) * dt;
+            float rp = er * w * dt / (rt + dt);
+            rp = rp > rl ? rl : (rp < -rl ? -rl : rp);
+            ffTurnU(fax, rp / R2D);
+        }
+    }
+    ffPitchFromU();
 }
 
 float ffPitch(uint32_t nowMs) {

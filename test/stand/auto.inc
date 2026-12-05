@@ -111,7 +111,7 @@ static void angBegin(uint8_t k, uint32_t now, uint16_t rpm) {
     p.t0 = p.t1 = now; p.r0 = p.r1 = rpm; p.aMax = -1e9f; p.aMin = 1e9f;
 }
 static void angSample(uint8_t k, uint32_t now, uint16_t rpm) {
-    AngPh& p = angPh[k]; float a = relPitchNow();
+    AngPh& p = angPh[k]; float a = sensorPitchNow();     // "raw" = the sensor's own angle (the governor may use the gyro angle)
     if (isfinite(a)) {
         float m = accelTiltDeg(), y = a - angRest(), yc = y - m;
         angSxx += m * m; angSxy += y * m; angSxyC += yc * m; angSyy += y * y; angSyyC += yc * yc; angSn++;
@@ -380,7 +380,7 @@ void standAutoTick() {
         standCut = true;
         if (handsOff && !brk && rpm < AUTO_STOP_RPM && relayOn) { if (!auArmSince) { auArmSince = now; angRestN = 0; angRestSum = 0; angRestGN = 0; angRestGSum = 0; } }
         else auArmSince = 0;
-        if (auArmSince) { float a = relPitchNow(); if (isfinite(a)) { angRestSum += a; angRestN++; }   // resting angle (ANGLE TEST baseline)
+        if (auArmSince) { float a = sensorPitchNow(); if (isfinite(a)) { angRestSum += a; angRestN++; }   // resting angle (ANGLE TEST baseline)
                           float g = pitchGyroNow(); if (isfinite(g)) { angRestGSum += g; angRestGN++; } }
         if (auArmSince && now - auArmSince >= AUTO_ARM_MS) {
             auArmSince = 0; auRpmPrev = rpm; auRpmPrevMs = now; auRpmRate = 0; auCutWhy[0] = 0;

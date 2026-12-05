@@ -19,32 +19,55 @@
 
 == mount: flat, arrow forward ==
   ok   parked level: angle stays at 0 (0.13)
-  ok   front lifted 20 deg: reads 20, nose up is + (20.03)
-  ok   back down: reads 0 (0.02)
-  hard launch 0.25 g 2.5 s + 12 s coast: old sensor peak 7.2 deg, gyro angle max error 0.09, rms 0.03
-  ok   hard launch + coast, front down: gyro angle within 1.5 deg (0.09)
+  ok   front lifted 20 deg: reads 20, nose up is + (20.04)
+  ok   back down: reads 0 (0.03)
+  hard launch 0.25 g 2.5 s + 12 s coast: old sensor peak 7.2 deg, gyro angle max error 0.40, rms 0.10
+  ok   hard launch + coast, front down: gyro angle within 1.5 deg (0.40)
   ok   wheelie to 25 deg while accelerating: reads within 1 deg at the top (0.03)
   ok   wheelie up and down: whole run within 1.5 deg (0.04)
 
 == mount: upside down, turned 90 deg, tilted 12 deg ==
-  ok   parked level: angle stays at 0 (0.15)
-  ok   front lifted 20 deg: reads 20, nose up is + (20.05)
-  ok   back down: reads 0 (0.06)
-  hard launch 0.25 g 2.5 s + 12 s coast: old sensor peak 7.2 deg, gyro angle max error 0.09, rms 0.04
-  ok   hard launch + coast, front down: gyro angle within 1.5 deg (0.09)
+  ok   parked level: angle stays at 0 (0.08)
+  ok   front lifted 20 deg: reads 20, nose up is + (20.08)
+  ok   back down: reads 0 (0.02)
+  hard launch 0.25 g 2.5 s + 12 s coast: old sensor peak 7.2 deg, gyro angle max error 0.39, rms 0.09
+  ok   hard launch + coast, front down: gyro angle within 1.5 deg (0.39)
   ok   wheelie to 25 deg while accelerating: reads within 1 deg at the top (-0.07)
   ok   wheelie up and down: whole run within 1.5 deg (0.08)
 
 == harder cases (flat mount) ==
-  ok   gyro bias 0.3 deg/s for 30 s cruising: stays within 1 deg (0.68)
-  rough road: max 0.08, rms 0.04 deg
-  ok   rough road (0.4 g random jolts every sample) 20 s: within 1.5 deg (0.08)
+  ok   gyro bias 0.3 deg/s for 30 s cruising: stays within 1 deg (0.65)
+  rough road: max 0.29, rms 0.11 deg
+  ok   rough road (0.4 g random jolts every sample) 20 s: within 1.5 deg (0.29)
   wheelspin 1 s (wheel says 0.5 g, bike does 0.2 g): max error 1.02 deg
   ok   wheelspin 1 s: error stays under 1.5 deg (1.02)
-  ok   stand spin-up 3 s (wheel 0.3 g, bike still) + spin-down: within 0.5 deg (0.08)
-  ok   stand spin-up 10 s (wheel 0.3 g, bike still) + spin-down: within 0.5 deg (0.08)
+  ok   stand spin-up 3 s (wheel 0.3 g, bike still) + spin-down: within 0.5 deg (0.06)
+  ok   stand spin-up 10 s (wheel 0.3 g, bike still) + spin-down: within 0.5 deg (0.06)
   ok   stand: front lifted to 15 deg by hand while the wheel spins up: within 0.5 deg (0.03)
-  ok   hard brake to a stop: no jump after the wheel stops (0.11)
+  ok   hard brake to a stop: no jump after the wheel stops (0.41)
+  U-turns both ways at 1.0 m/s, 6 deg lean: pitch max error 0.29 deg, rate max error 0.36 deg/s
+  ok   U-turns: gyro angle within 1.5 deg (turning is not pitch) (0.29)
+  ok   U-turns: pitch rate within 1.5 deg/s (governor rate) (0.36)
+  U-turns both ways at 1.0 m/s, 6 deg lean (no speed source): pitch max error 0.35 deg, rate max error 0.43 deg/s
+  ok   U-turns (no speed): gyro angle within 1.5 deg (turning is not pitch) (0.35)
+  ok   U-turns (no speed): pitch rate within 1.5 deg/s (governor rate) (0.43)
+  U-turns both ways at 2.9 m/s, 17 deg lean: pitch max error 0.77 deg, rate max error 0.93 deg/s
+  ok   U-turns: gyro angle within 1.5 deg (turning is not pitch) (0.77)
+  ok   U-turns: pitch rate within 1.5 deg/s (governor rate) (0.93)
+  U-turns both ways at 2.9 m/s, 17 deg lean (no speed source): pitch max error 1.05 deg, rate max error 1.19 deg/s
+  ok   U-turns (no speed): gyro angle within 1.5 deg (turning is not pitch) (1.05)
+  ok   U-turns (no speed): pitch rate within 1.5 deg/s (governor rate) (1.19)
+  60 s of bends at 2.9 m/s with 0.1 deg/s gyro drift: pitch max error 0.89 deg, rate max error 0.80 deg/s
+  ok   a minute of bends, gyro drift 0.1 deg/s: angle within 1.5 deg (0.89)
+  ok   a minute of bends, gyro drift 0.1 deg/s: rate within 1.5 deg/s (0.80)
+  60 s of bends at 2.9 m/s with 0.3 deg/s gyro drift: pitch max error 2.35 deg, rate max error 1.92 deg/s
+  ok   a minute of bends, gyro drift 0.3 deg/s: angle within 3.0 deg (2.35)
+  ok   a minute of bends, gyro drift 0.3 deg/s: rate within 2.5 deg/s (1.92)
+  ok   wheelie to 20 deg in a 30 deg/s leaned turn: rate within 1.5 deg/s (0.21)
+  ok   wheelie to 20 deg in a leaned turn: angle within 1.5 deg (0.06)
+  ok   rear wheel locks 0.6 s before the bike stops (-0.5 g): no dip (0.97)
+  ok   walking-pace U-turn, controller says 0 rpm: angle within 1.5 deg (0.34)
+  ok   walking-pace U-turn, controller says 0 rpm: rate within 1.5 deg/s (0.63)
   ok   wheel accel 0.25 s late instead of 0.40: hard launch still within 2 deg (0.17)
   ok   wheel accel 0.60 s late instead of 0.40: hard launch still within 2 deg (0.23)
   ok   gyro silent 150 ms: angle reported as missing (NAN)
@@ -71,9 +94,9 @@
   ok   vib 0.15 g: hard launch + coast within 3.5 deg (old sensor ~7) (0.83)
   ok   vib 0.15 g: never called parked while riding
   ok   vib 0.15 g: parked 3 s after the ride: back within 0.3 deg (was 0.25) (0.02)
-  ok   wheelie to 25 deg while accelerating: within 1.5 deg at the top (1.06)
-  ok   gyro bias 0.1 deg/s, 30 s cruising: within 1.5 deg (1.16)
-  ok   gyro bias 0.3 deg/s, 30 s cruising: within 4.0 deg (3.49)
+  ok   wheelie to 25 deg while accelerating: within 1.5 deg at the top (1.07)
+  ok   gyro bias 0.1 deg/s, 30 s cruising: within 1.5 deg (1.14)
+  ok   gyro bias 0.3 deg/s, 30 s cruising: within 4.0 deg (3.30)
   info: NO vibration, steady 0.08 g for 8 s: called parked YES, error 4.61 deg (real riding vibration prevents this; the dash logs any case)
 
-57 checks, 0 failed
+74 checks, 0 failed
