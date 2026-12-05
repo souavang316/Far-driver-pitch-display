@@ -27,6 +27,7 @@ static std::string files[8]; static int nf=0; static std::string lastName;
 struct { void mkdir(const char*){} File open(const char* p,int){ lastName=p; File f; f.buf=&files[nf++%8]; f.buf->clear(); return f; } } SD_MMC;
 #define FILE_WRITE 1
 static void (*job)(void*)=nullptr; static bool logRunInWriter(void (*j)(void*), void*){ if(job) return false; job=j; return true; }
+static float simSensor=0; static float sensorPitchNow(){ return simSensor; } static bool govAngleGyro=true;   // sensor's own angle / ang_src
 #include "pop.inc"
 static float pitch=0, rate=0;
 static void tick(){ nowMs+=10; popSample(pitch, rate, lastReqV, lastDacV); govRateDps=rate; popTick(pitch); }
@@ -43,6 +44,9 @@ int main(){
   check(ne>=2 && strstr(evts[0],"POP 1") && strstr(evts[0],"power off at"),"P1 summary");
   check(files[0].find("ms,pitch_deg")==0 && std::count(files[0].begin(),files[0].end(),'\n')>150,"P1 file content");
   printf("   file %s: %zu lines\n",lastName.c_str(),(size_t)std::count(files[0].begin(),files[0].end(),'\n'));
+  check(files[0].rfind("ms,pitch_deg,rate_dps,rider_v,dash_v,rpm,phase_a,line_a,brake,gov_cut,sensor_deg,ang_src\n",0)==0, "pop file header has sensor_deg + ang_src");
+  { size_t e=files[0].find('\n'), e2=files[0].find('\n',e+1); std::string row=files[0].substr(e+1,e2-e-1);
+    check(row.size()>2 && row.compare(row.size()-2,2,",G")==0, "pop rows end with the angle source (G)"); }
   printf("P2. Long wheelie held 15 s -> recorded up to 12 s, then a new pop starts\n");
   ne=0; pitch=15; rate=0; lastReqV=lastDacV=2.0f; for(int i=0;i<1500;i++) tick(); runWriter();
   check(strstr(evts[0],"POP 2")!=nullptr,"P2 split at 12 s");

@@ -1,4 +1,4 @@
-struct PopS { uint32_t ms; int16_t pitch10, rate10; uint16_t reqMv, outMv, rpm; int16_t phase10, line10; uint8_t brake, cut; };
+struct PopS { uint32_t ms; int16_t pitch10, rate10; uint16_t reqMv, outMv, rpm; int16_t phase10, line10; uint8_t brake, cut; int16_t sens10; uint8_t gyroAng; };
 #define POP_RING     1536                   // 15.4 s at 100 Hz
 #define POP_PRE      100                    // 1 s before the pop
 #define POP_START_DEG 5.0f
@@ -14,6 +14,9 @@ static void popSample(float pitch, float rate, float req, float out) {
     p.reqMv = (uint16_t)(req * 1000.0f); p.outMv = (uint16_t)(out * 1000.0f);
     p.rpm = fd.motorRPM; p.phase10 = (int16_t)(fd.phaseAmps * 10.0f); p.line10 = (int16_t)(fd.lineAmps * 10.0f);
     p.brake = fdCfg.brake ? 1 : 0; p.cut = (out < req - 0.05f) ? 1 : 0;   // dash output below the rider's request = governor acting
+    float sp = sensorPitchNow();                         // the sensor's own angle beside the governor's (gyro) angle
+    p.sens10 = isfinite(sp) ? (int16_t)constrain(sp * 10.0f, -32000.0f, 32000.0f) : -32768;
+    p.gyroAng = govAngleGyro ? 1 : 0;
     popW = popW + 1;
 }
 // ---- pop detection + saving (loop task) ----
@@ -23,12 +26,13 @@ static void popWriteJob(void*) {                          // runs in the SD writ
     SD_MMC.mkdir("/spotter/pops");
     File f = SD_MMC.open(popPath, FILE_WRITE);
     if (!f) { eventLog("POP: could not open %s", popPath); popCopyN = 0; return; }
-    f.println("ms,pitch_deg,rate_dps,rider_v,dash_v,rpm,phase_a,line_a,brake,gov_cut");
-    static char line[96]; uint32_t t0 = popCopy[0].ms; size_t bytes = 0;
+    f.println("ms,pitch_deg,rate_dps,rider_v,dash_v,rpm,phase_a,line_a,brake,gov_cut,sensor_deg,ang_src");   // pitch_deg = governor angle
+    static char line[112]; uint32_t t0 = popCopy[0].ms; size_t bytes = 0;
     for (uint32_t i = 0; i < popCopyN; i++) {
         const PopS& p = popCopy[i];
-        int L = snprintf(line, sizeof(line), "%lu,%.1f,%.1f,%.2f,%.2f,%u,%.1f,%.1f,%u,%u\n", (unsigned long)(p.ms - t0), p.pitch10 / 10.0f, p.rate10 / 10.0f,
-                         p.reqMv / 1000.0f, p.outMv / 1000.0f, p.rpm, p.phase10 / 10.0f, p.line10 / 10.0f, p.brake, p.cut);
+        int L = snprintf(line, sizeof(line), "%lu,%.1f,%.1f,%.2f,%.2f,%u,%.1f,%.1f,%u,%u,%.1f,%s\n", (unsigned long)(p.ms - t0), p.pitch10 / 10.0f, p.rate10 / 10.0f,
+                         p.reqMv / 1000.0f, p.outMv / 1000.0f, p.rpm, p.phase10 / 10.0f, p.line10 / 10.0f, p.brake, p.cut,
+                         p.sens10 / 10.0f, p.gyroAng ? "G" : "S");
         bytes += f.write((const uint8_t*)line, L);
     }
     f.close();

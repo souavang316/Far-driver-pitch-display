@@ -202,10 +202,12 @@ static void writerTask(void*) {
             have = 0; lastWrite = millis();
         }
         if (closing) {
-            wantClose = false;
-            eventLog("RIDE LOG: closed %s, %lu bytes of rows", path, (unsigned long)written);
-            float freeGB = (SD_MMC.totalBytes() - SD_MMC.usedBytes()) / 1073741824.0f;
-            portENTER_CRITICAL(&mux); st.active = false; st.freeGB = freeGB; portEXIT_CRITICAL(&mux);
+            if (path[0]) {                                  // a second stop request has no file left to close
+                eventLog("RIDE LOG: closed %s, %lu bytes of rows", path, (unsigned long)written);
+                float freeGB = (SD_MMC.totalBytes() - SD_MMC.usedBytes()) / 1073741824.0f;
+                portENTER_CRITICAL(&mux); st.freeGB = freeGB; portEXIT_CRITICAL(&mux);
+            }
+            portENTER_CRITICAL(&mux); st.active = false; wantClose = false; portEXIT_CRITICAL(&mux);
             path[0] = 0;
         }
     }
@@ -248,7 +250,7 @@ void logStart(bool isAuto) {
     wantOpen = true;
 }
 
-void logStop() { if (st.active) wantClose = true; }
+void logStop() { portENTER_CRITICAL(&mux); if (st.active) wantClose = true; portEXIT_CRITICAL(&mux); }
 
 void logSetAuto(bool on) {
     logAuto = on; st.autoOn = on;
@@ -261,6 +263,10 @@ void logTick(float relPitch, bool govCut, float throttleV, float dacV) {
     static uint32_t movingSince = 0, stoppedSince = 0;
     // No controller data link (comm wires not fitted): auto-log on throttle use instead of speed.
     static uint32_t thrSince = 0, idleSince = 0;
+    // Each mode's timers restart whenever the other mode runs. A timer left over from the other mode
+    // used to close an auto-started log the moment the controller went quiet (it restarts after every
+    // SAVE): the no-link idle timer still held its value from boot, before the link came up.
+    if (fd.commsActive) { thrSince = 0; idleSince = 0; } else { movingSince = 0; stoppedSince = 0; }
     if (logAuto && st.sdOk && !fd.commsActive) {
         bool onThr = throttleV > 1.2f;
         if (onThr) { idleSince = 0; if (!thrSince) thrSince = now; } else { thrSince = 0; if (!idleSince) idleSince = now; }
