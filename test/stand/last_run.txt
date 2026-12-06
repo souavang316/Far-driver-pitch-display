@@ -121,87 +121,129 @@
    corrupt cap 0%: full twist 1.96 V (treated as the 30% minimum, 1.96 V)
 22. LIFT (HOLD mode): full twist from rolling, the dash meters the climb to the HOLD angle (bike fitted to ride 71 + variants)
    target 8, cutoff 20:   HOLD today: peak / max rise      LIFT: peak / max rise / hold +/-
-   ride71 fit          15 deg    62 deg/s         14 deg    34 deg/s   3.8   climb peak  7.8
-   motor -20%          13 deg    36 deg/s         10 deg    16 deg/s   2.0   climb peak  5.2
-   motor +20%          47 deg    94 deg/s         11 deg    47 deg/s   2.1   climb peak 10.7
-   lag 0.20s            FLIPS   158 deg/s         13 deg    40 deg/s   3.0   climb peak  9.3
-   bal 28               FLIPS   177 deg/s         10 deg    43 deg/s   1.6   climb peak 10.4
-   bal 38              12 deg    49 deg/s          9 deg    24 deg/s   0.4   climb peak  5.6
+   ride71 fit          15 deg    62 deg/s         10 deg    33 deg/s   0.7   climb peak  7.7
+   motor -20%          13 deg    36 deg/s          9 deg    16 deg/s   0.8   climb peak  5.2
+   motor +20%          47 deg    94 deg/s         11 deg    47 deg/s   0.4   climb peak 10.7
+   lag 0.20s            FLIPS   158 deg/s         14 deg    47 deg/s   3.6   climb peak  9.0
+   bal 28               FLIPS   177 deg/s         11 deg    43 deg/s   0.7   climb peak  9.7
+   bal 38              12 deg    49 deg/s          9 deg    24 deg/s   0.8   climb peak  5.6
    target 12, cutoff 20:   HOLD today: peak / max rise      LIFT: peak / max rise / hold +/-
-   ride71 fit          19 deg    62 deg/s         18 deg    39 deg/s   4.8   climb peak 13.5
-   motor -20%          19 deg    37 deg/s         19 deg    24 deg/s   3.7   climb peak 10.0
-   motor +20%          31 deg    82 deg/s         17 deg    54 deg/s   3.6   climb peak 16.3
-   lag 0.20s            FLIPS   169 deg/s         21 deg    52 deg/s   5.1   climb peak 13.5
-   bal 28               FLIPS   176 deg/s         20 deg    51 deg/s   5.6   climb peak 17.1
-   bal 38              18 deg    49 deg/s         16 deg    28 deg/s   2.5   climb peak 10.8
+   ride71 fit          19 deg    62 deg/s         15 deg    39 deg/s   0.6   climb peak 12.5
+   motor -20%          19 deg    37 deg/s         13 deg    19 deg/s   0.5   climb peak 10.0
+   motor +20%          31 deg    82 deg/s         16 deg    54 deg/s   0.7   climb peak 15.0
+   lag 0.20s            FLIPS   169 deg/s         23 deg    46 deg/s   4.9   climb peak 13.4
+   bal 28               FLIPS   176 deg/s         17 deg    51 deg/s   0.8   climb peak 14.2
+   bal 38              18 deg    49 deg/s         13 deg    28 deg/s   0.6   climb peak 10.7
    target 15, cutoff 20:   HOLD today: peak / max rise      LIFT: peak / max rise / hold +/-
-   ride71 fit           FLIPS   148 deg/s         20 deg    39 deg/s   3.5   climb peak 18.0
-   motor -20%          20 deg    49 deg/s         21 deg    32 deg/s   3.3   climb peak 13.3
-   motor +20%           FLIPS   198 deg/s         19 deg    55 deg/s   2.8   climb peak 18.1
-   lag 0.20s            FLIPS   215 deg/s         49 deg    95 deg/s  12.5   climb peak 15.5
-   bal 28               FLIPS   214 deg/s         21 deg    52 deg/s   3.9   climb peak 19.1
-   bal 38              19 deg    64 deg/s         19 deg    28 deg/s   2.6   climb peak 14.5
-   part twist (3.6 V = 81%, lifts the front): without LIFT peak 19.1, with LIFT peak 19.1 (must match)
+   ride71 fit           FLIPS   148 deg/s         19 deg    39 deg/s   0.7   climb peak 16.4
+   motor -20%          20 deg    49 deg/s         18 deg    19 deg/s   0.5   climb peak 13.3
+   motor +20%           FLIPS   198 deg/s         20 deg    55 deg/s   0.8   climb peak 18.4
+   lag 0.20s            FLIPS   215 deg/s         30 deg    48 deg/s   7.6   climb peak 15.4
+   bal 28               FLIPS   214 deg/s         20 deg    52 deg/s   0.8   climb peak 18.0
+   bal 38              19 deg    64 deg/s         17 deg    28 deg/s   0.5   climb peak 14.4
+   part twist (2.9 V = 59%, under LIFT_REQ, motor +50% bike): same as HOLD up to 3 deg: yes; then held: without LIFT peak 19.9 +/-4.0, with LIFT peak 18.0 +/-1.2
+   at the target with the gyro rate: LIFT's rate loop holds
+   at the target with NO gyro rate: the HOLD PID holds
    climbing at 6 deg: yes; rider rolls off -> out 0.85 V, climb off
 23. LIFT edge cases: targets, sensor faults, rider habits, capped riders, ground false triggers (vs HOLD without LIFT)
    -- targets (ride-71 bike) --
-   target 5 cutoff 20                 HOLD:     ok peak 15.6 rise  65 | LIFT:     ok peak  8.0 rise  28 end  5.1 +/-1.9
-   target 8 cutoff 20                 HOLD:     ok peak 14.5 rise  62 | LIFT:     ok peak 13.8 rise  34 end  7.5 +/-2.0
-   target 12 cutoff 20                HOLD:     ok peak 19.0 rise  62 | LIFT:     ok peak 19.1 rise  40 end 12.1 +/-4.9
-   target 15 cutoff 20                HOLD:  FLIPS peak 58.9 rise 148 | LIFT:     ok peak 19.5 rise  39 end 14.6 +/-2.7
-   target 17 cutoff 20                HOLD:  FLIPS peak 59.3 rise 192 | LIFT:     ok peak 19.8 rise  39 end 16.8 +/-0.9
-   target 5 cutoff 25                 HOLD:     ok peak 15.6 rise  65 | LIFT:     ok peak  8.0 rise  28 end  5.1 +/-1.9
-   target 8 cutoff 25                 HOLD:     ok peak 14.5 rise  62 | LIFT:     ok peak 13.8 rise  34 end  7.5 +/-2.0
-   target 12 cutoff 25                HOLD:     ok peak 19.8 rise  62 | LIFT:     ok peak 19.3 rise  43 end 11.8 +/-2.8
-   target 15 cutoff 25                HOLD:  FLIPS peak 58.9 rise 148 | LIFT:     ok peak 24.3 rise  40 end 15.3 +/-6.2
-   target 17 cutoff 25                HOLD:  FLIPS peak 59.3 rise 192 | LIFT:     ok peak 26.3 rise  39 end 16.6 +/-5.4
+   target 5 cutoff 20                 HOLD:     ok peak 15.6 rise  65 | LIFT:     ok peak  6.5 rise  28 end  5.4 +/-0.6
+   target 8 cutoff 20                 HOLD:     ok peak 14.5 rise  62 | LIFT:     ok peak 10.2 rise  33 end  8.4 +/-0.6
+   target 12 cutoff 20                HOLD:     ok peak 19.0 rise  62 | LIFT:     ok peak 15.1 rise  39 end 12.5 +/-0.6
+   target 15 cutoff 20                HOLD:  FLIPS peak 58.9 rise 148 | LIFT:     ok peak 18.7 rise  39 end 15.6 +/-0.7
+   target 17 cutoff 20                HOLD:  FLIPS peak 59.3 rise 192 | LIFT:     ok peak 20.4 rise  39 end 17.3 +/-0.6
+   target 5 cutoff 25                 HOLD:     ok peak 15.6 rise  65 | LIFT:     ok peak  6.5 rise  28 end  5.4 +/-0.6
+   target 8 cutoff 25                 HOLD:     ok peak 14.5 rise  62 | LIFT:     ok peak 10.2 rise  33 end  8.4 +/-0.6
+   target 12 cutoff 25                HOLD:     ok peak 19.8 rise  62 | LIFT:     ok peak 15.1 rise  39 end 12.5 +/-0.6
+   target 15 cutoff 25                HOLD:  FLIPS peak 58.9 rise 148 | LIFT:     ok peak 18.8 rise  39 end 15.6 +/-0.7
+   target 17 cutoff 25                HOLD:  FLIPS peak 59.3 rise 192 | LIFT:     ok peak 21.4 rise  39 end 17.6 +/-0.7
    -- bikes / riders (target 8 and 12) --
    heavy rider (motor -40%), target 8 HOLD:     ok peak  0.0 rise   0 | LIFT:     ok peak  0.0 rise   0 end  0.0 +/-0.0
    heavy rider (motor -40%), target 12 HOLD:     ok peak  0.0 rise   0 | LIFT:     ok peak  0.0 rise   0 end  0.0 +/-0.0
-   strong motor +50%, target 8        HOLD:  FLIPS peak 58.5 rise 189 | LIFT:     ok peak 11.8 rise  57 end  7.9 +/-0.7
-   strong motor +50%, target 12       HOLD:  FLIPS peak 58.5 rise 189 | LIFT:     ok peak 15.8 rise  66 end 12.0 +/-0.9
-   low balance 24 deg, target 8       HOLD:  FLIPS peak 57.7 rise 221 | LIFT:     ok peak 13.7 rise  51 end  9.3 +/-3.5
-   low balance 24 deg, target 12      HOLD:  FLIPS peak 58.1 rise 223 | LIFT:     ok peak 21.5 rise  60 end 12.9 +/-4.4
-   high balance 42 deg, target 8      HOLD:     ok peak 10.7 rise  40 | LIFT:     ok peak 11.1 rise  19 end  8.0 +/-2.1
-   high balance 42 deg, target 12     HOLD:     ok peak 16.3 rise  39 | LIFT:     ok peak 13.8 rise  22 end 12.1 +/-1.2
-   light front (G -30%), target 8     HOLD:  FLIPS peak 58.8 rise 136 | LIFT:     ok peak 11.6 rise  51 end  7.9 +/-0.7
-   light front (G -30%), target 12    HOLD:  FLIPS peak 59.9 rise 142 | LIFT:     ok peak 15.7 rise  59 end 12.1 +/-1.5
-   lag 0.15 s, target 8               HOLD:     ok peak 21.5 rise  66 | LIFT:     ok peak 15.7 rise  35 end  7.6 +/-3.1
-   lag 0.15 s, target 12              HOLD:     ok peak 30.3 rise  71 | LIFT:     ok peak 18.2 rise  47 end 12.5 +/-3.1
+   strong motor +50%, target 8        HOLD:  FLIPS peak 58.5 rise 189 | LIFT:     ok peak 12.7 rise  57 end  8.6 +/-1.0
+   strong motor +50%, target 12       HOLD:  FLIPS peak 58.5 rise 189 | LIFT:     ok peak 18.2 rise  66 end 12.5 +/-1.2
+   low balance 24 deg, target 8       HOLD:  FLIPS peak 57.7 rise 221 | LIFT:     ok peak 12.4 rise  51 end  8.5 +/-0.6
+   low balance 24 deg, target 12      HOLD:  FLIPS peak 58.1 rise 223 | LIFT:     ok peak 21.5 rise  60 end 12.2 +/-0.5
+   high balance 42 deg, target 8      HOLD:     ok peak 10.7 rise  40 | LIFT:     ok peak  9.1 rise  19 end  8.2 +/-0.6
+   high balance 42 deg, target 12     HOLD:     ok peak 16.3 rise  39 | LIFT:     ok peak 13.3 rise  22 end 12.3 +/-0.6
+   light front (G -30%), target 8     HOLD:  FLIPS peak 58.8 rise 136 | LIFT:     ok peak 11.8 rise  51 end  8.5 +/-0.6
+   light front (G -30%), target 12    HOLD:  FLIPS peak 59.9 rise 142 | LIFT:     ok peak 15.9 rise  59 end 12.6 +/-0.6
+   lag 0.15 s, target 8               HOLD:     ok peak 21.5 rise  66 | LIFT:     ok peak 10.1 rise  34 end  8.4 +/-0.8
+   lag 0.15 s, target 12              HOLD:     ok peak 30.3 rise  71 | LIFT:     ok peak 15.6 rise  42 end 12.4 +/-1.0
    -- sensor trouble (ride-71 bike, target 8 / 12) --
    no gyro (angle rate), t8           HOLD:     ok peak 15.4 rise  63 | LIFT:     ok peak 11.4 rise  44 end  6.9 +/-2.8
-   gyro noise 40 deg/s, t8            HOLD:     ok peak 14.9 rise  62 | LIFT:     ok peak 12.7 rise  37 end  7.2 +/-3.1
-   gyro bias +8 deg/s, t8             HOLD:     ok peak 14.5 rise  62 | LIFT:     ok peak  7.0 rise  29 end  5.9 +/-0.6
-   gyro bias -8 deg/s, t8             HOLD:     ok peak 16.1 rise  65 | LIFT:     ok peak 15.1 rise  41 end  8.2 +/-4.2
-   angle 50 ms late, t8               HOLD:  FLIPS peak 58.3 rise 174 | LIFT:     ok peak 14.2 rise  49 end  7.4 +/-3.1
-   angle noise +/-1 deg, t8           HOLD:     ok peak 12.7 rise  58 | LIFT:     ok peak 12.3 rise  34 end  8.2 +/-2.1
+   gyro noise 40 deg/s, t8            HOLD:     ok peak 14.9 rise  62 | LIFT:     ok peak 12.5 rise  36 end  9.4 +/-2.2
+   gyro bias +8 deg/s, t8             HOLD:     ok peak 14.5 rise  62 | LIFT:     ok peak  6.9 rise  29 end  5.7 +/-0.6
+   gyro bias -8 deg/s, t8             HOLD:     ok peak 16.1 rise  65 | LIFT:     ok peak 13.5 rise  40 end 11.1 +/-0.6
+   angle 50 ms late, t8               HOLD:  FLIPS peak 58.3 rise 174 | LIFT:     ok peak  9.6 rise  46 end  8.4 +/-0.7
+   angle noise +/-1 deg, t8           HOLD:     ok peak 12.7 rise  58 | LIFT:     ok peak 10.3 rise  34 end  8.5 +/-0.7
    gyro lost mid-climb, t8            HOLD:     ok peak 14.5 rise  62 | LIFT:     ok peak 11.1 rise  37 end  8.0 +/-0.7
    no gyro (angle rate), t12          HOLD:     ok peak 17.4 rise  65 | LIFT:     ok peak 17.3 rise  49 end 12.4 +/-1.5
-   gyro noise 40 deg/s, t12           HOLD:     ok peak 20.6 rise  62 | LIFT:     ok peak 17.3 rise  42 end 11.0 +/-2.6
-   gyro bias +8 deg/s, t12            HOLD:     ok peak 17.7 rise  62 | LIFT:     ok peak 15.7 rise  32 end 12.4 +/-2.4
-   gyro bias -8 deg/s, t12            HOLD:     ok peak 19.8 rise  64 | LIFT:     ok peak 20.0 rise  49 end 13.5 +/-5.1
-   angle 50 ms late, t12              HOLD:  FLIPS peak 58.3 rise 174 | LIFT:     ok peak 20.1 rise  49 end 10.4 +/-4.0
-   angle noise +/-1 deg, t12          HOLD:     ok peak 19.9 rise  59 | LIFT:     ok peak 18.1 rise  42 end 11.5 +/-2.9
+   gyro noise 40 deg/s, t12           HOLD:     ok peak 20.6 rise  62 | LIFT:     ok peak 18.1 rise  42 end 12.9 +/-1.6
+   gyro bias +8 deg/s, t12            HOLD:     ok peak 17.7 rise  62 | LIFT:     ok peak 11.8 rise  32 end  9.8 +/-0.6
+   gyro bias -8 deg/s, t12            HOLD:     ok peak 19.8 rise  64 | LIFT:     ok peak 19.0 rise  49 end 15.2 +/-0.6
+   angle 50 ms late, t12              HOLD:  FLIPS peak 58.3 rise 174 | LIFT:     ok peak 14.5 rise  49 end 12.4 +/-0.7
+   angle noise +/-1 deg, t12          HOLD:     ok peak 19.9 rise  59 | LIFT:     ok peak 15.2 rise  40 end 12.5 +/-0.7
    gyro lost mid-climb, t12           HOLD:     ok peak 18.8 rise  62 | LIFT:     ok peak 15.7 rise  39 end 12.2 +/-0.7
-   angle 100 ms late (report), t8     HOLD:  FLIPS peak 59.7 rise 239 | LIFT:     ok peak 20.3 rise  71 end  9.0 +/-7.4
+   angle 100 ms late (report), t8     HOLD:  FLIPS peak 59.7 rise 239 | LIFT:     ok peak 17.5 rise  67 end  8.2 +/-0.7
    angle freezes mid-climb: 150 ms later out 0.85 V (idle 0.85), no flip
    kick to 35 deg/s at 10.9 deg mid-climb (cutoff 15): climbing before yes, out 0.85 V (must be idle)
    -- rider habits (ride-71 bike, target 12) --
-   twist wobbling 80-90 % (LIFT edge) HOLD:     ok peak 19.2 rise  54 | LIFT:     ok peak 19.3 rise  38 end 11.8 +/-5.2
-   eases to 72 % mid-climb            HOLD:     ok peak 18.8 rise  62 | LIFT:     ok peak 19.2 rise  39 end  0.0 +/-0.0
-   rolls off mid-climb, re-twists 0.2 s HOLD:     ok peak 19.5 rise  63 | LIFT:     ok peak 18.5 rise  39 end 11.0 +/-5.3
-   blips off 80 ms mid-climb          HOLD:     ok peak 19.6 rise  62 | LIFT:     ok peak 17.9 rise  44 end 11.0 +/-2.9
-   holds full twist 15 s              HOLD:     ok peak 19.2 rise  62 | LIFT:     ok peak 19.2 rise  48 end 11.3 +/-4.8
+   twist wobbling 80-90 % (LIFT edge) HOLD:     ok peak 19.2 rise  54 | LIFT:     ok peak 14.7 rise  35 end 12.5 +/-0.6
+   eases to 72 % mid-climb            HOLD:     ok peak 18.8 rise  62 | LIFT:     ok peak 14.9 rise  39 end 12.5 +/-0.7
+   rolls off mid-climb, re-twists 0.2 s HOLD:     ok peak 19.5 rise  63 | LIFT:     ok peak 14.3 rise  39 end 12.6 +/-0.7
+   blips off 80 ms mid-climb          HOLD:     ok peak 19.6 rise  62 | LIFT:     ok peak 16.8 rise  52 end 12.8 +/-0.7
+   holds full twist 15 s              HOLD:     ok peak 19.2 rise  62 | LIFT:     ok peak 15.1 rise  39 end 12.2 +/-0.8
+   -- brake lever mid-wheelie, throttle held (controller cuts the motor; the dash sees press and release 0.2 s late) --
+   LIFT t8, brake 0.2 s       at  7.0 deg: first 0.25 s after release out max 1.28 V (zero pull 1.15, full 3.85); peak after 10.6; end  8.5
+   LIFT t8, brake 0.4 s       at  7.0 deg: first 0.25 s after release out max 1.28 V (zero pull 1.15, full 3.85); peak after 10.3; end  8.7
+   LIFT t8, brake 0.8 s       at  7.0 deg: first 0.25 s after release out max 1.28 V (zero pull 1.15, full 3.85); peak after 10.4; end  8.9
+   LIFT t12, brake 0.2 s      at 12.1 deg: first 0.25 s after release out max 1.28 V (zero pull 1.15, full 3.85); peak after 15.2; end 12.9
+   LIFT t12, brake 0.4 s      at 12.1 deg: first 0.25 s after release out max 1.28 V (zero pull 1.15, full 3.85); peak after 14.8; end 13.1
+   LIFT t12, brake 0.8 s      at 12.1 deg: first 0.25 s after release out max 1.28 V (zero pull 1.15, full 3.85); peak after 15.2; end 13.4
+   HOLD t8, brake 0.2 s       at  9.4 deg: first 0.25 s after release out max 1.28 V (zero pull 1.15, full 3.85); peak after 15.0; end  8.1
+   HOLD t8, brake 0.4 s       at  9.4 deg: first 0.25 s after release out max 1.28 V (zero pull 1.15, full 3.85); peak after 13.4; end  8.7
+   HOLD t8, brake 0.8 s       at  9.4 deg: first 0.25 s after release out max 1.28 V (zero pull 1.15, full 3.85); peak after 13.3; end  7.5
+   HOLD t12, brake 0.2 s      at  7.5 deg: first 0.25 s after release out max 1.28 V (zero pull 1.15, full 3.85); peak after 19.2; end 12.4
+   HOLD t12, brake 0.4 s      at  7.5 deg: first 0.25 s after release out max 1.28 V (zero pull 1.15, full 3.85); peak after 19.0; end 11.4
+   HOLD t12, brake 0.8 s      at  7.5 deg: first 0.25 s after release out max 1.28 V (zero pull 1.15, full 3.85); peak after 19.7; end 12.0
+   -- part twist 62-88 % (LIFT arms at 60 %; bikes that can lift at part throttle) --
+   strong motor +50% 62% t8           HOLD:     ok peak 12.6 rise  54 | LIFT:     ok peak 12.3 rise  39 end  8.4 +/-1.1
+   strong motor +50% 62% t12          HOLD:     ok peak 19.3 rise  57 | LIFT:     ok peak 18.5 rise  49 end 12.5 +/-1.2
+   strong motor +50% 75% t8           HOLD:     ok peak 19.3 rise  72 | LIFT:     ok peak 12.1 rise  49 end  8.7 +/-0.8
+   strong motor +50% 75% t12          HOLD:     ok peak 20.4 rise  74 | LIFT:     ok peak 18.5 rise  58 end 12.5 +/-1.1
+   strong motor +50% 88% t8           HOLD:  FLIPS peak 58.8 rise 159 | LIFT:     ok peak 12.9 rise  54 end  8.7 +/-1.1
+   strong motor +50% 88% t12          HOLD:  FLIPS peak 58.7 rise 160 | LIFT:     ok peak 18.3 rise  63 end 12.5 +/-1.2
+   light front (G -30%) 62% t8        HOLD:     ok peak 15.5 rise  42 | LIFT:     ok peak 11.2 rise  35 end  8.6 +/-0.8
+   light front (G -30%) 62% t12       HOLD:     ok peak 19.6 rise  45 | LIFT:     ok peak 16.2 rise  44 end 12.7 +/-0.7
+   light front (G -30%) 75% t8        HOLD:     ok peak 15.5 rise  57 | LIFT:     ok peak 12.0 rise  40 end  8.6 +/-0.7
+   light front (G -30%) 75% t12       HOLD:     ok peak 19.0 rise  59 | LIFT:     ok peak 16.3 rise  49 end 12.7 +/-0.7
+   light front (G -30%) 88% t8        HOLD:     ok peak 24.8 rise  71 | LIFT:     ok peak 12.0 rise  46 end  8.5 +/-0.6
+   light front (G -30%) 88% t12       HOLD:     ok peak 27.2 rise  72 | LIFT:     ok peak 16.2 rise  55 end 12.6 +/-0.7
+   low balance 24 deg 62% t8          HOLD:     ok peak 16.0 rise  41 | LIFT:     ok peak 12.5 rise  31 end  8.6 +/-0.8
+   low balance 24 deg 62% t12         HOLD:  FLIPS peak 59.4 rise 198 | LIFT:     ok peak 18.7 rise  43 end 12.6 +/-0.7
+   low balance 24 deg 75% t8          HOLD:     ok peak 17.9 rise  56 | LIFT:     ok peak 12.3 rise  38 end  8.6 +/-0.7
+   low balance 24 deg 75% t12         HOLD:  FLIPS peak 58.3 rise 192 | LIFT:     ok peak 16.9 rise  48 end 12.6 +/-0.7
+   low balance 24 deg 88% t8          HOLD:  FLIPS peak 59.7 rise 213 | LIFT:     ok peak 12.3 rise  45 end  8.5 +/-0.6
+   low balance 24 deg 88% t12         HOLD:  FLIPS peak 59.2 rise 212 | LIFT:     ok peak 16.6 rise  55 end 12.6 +/-0.7
+   ride-71 bike 62% t8                HOLD:     ok peak  0.0 rise   0 | LIFT:     ok peak  0.0 rise   0 end  0.0 +/-0.0
+   ride-71 bike 62% t12               HOLD:     ok peak  0.0 rise   0 | LIFT:     ok peak  0.0 rise   0 end  0.0 +/-0.0
+   ride-71 bike 75% t8                HOLD:     ok peak 12.7 rise  27 | LIFT:     ok peak  9.4 rise  16 end  8.5 +/-0.9
+   ride-71 bike 75% t12               HOLD:     ok peak 20.1 rise  35 | LIFT:     ok peak 14.6 rise  30 end 12.6 +/-0.7
+   ride-71 bike 88% t8                HOLD:     ok peak 12.4 rise  46 | LIFT:     ok peak  9.7 rise  25 end  8.4 +/-0.6
+   ride-71 bike 88% t12               HOLD:     ok peak 19.3 rise  47 | LIFT:     ok peak 14.6 rise  35 end 12.5 +/-0.6
    -- capped riders (full twist) --
    rider cap 60 %, target 8           HOLD:     ok peak  0.0 rise   0 | LIFT:     ok peak  0.0 rise   0 end  0.0 +/-0.0
-   rider cap 80 %, target 8           HOLD:     ok peak 12.9 rise  36 | LIFT:     ok peak 12.3 rise  22 end  7.5 +/-1.3
+   rider cap 80 %, target 8           HOLD:     ok peak 12.9 rise  36 | LIFT:     ok peak  9.8 rise  21 end  8.4 +/-0.7
+   rider cap 50 %, motor +50% bike, t8 HOLD:     ok peak 14.8 rise  31 | LIFT:     ok peak 11.9 rise  27 end  8.5 +/-1.5
+   (cap 50: LIFT took over at 1.1 deg)
    -- ground: full twist, front stays down (no lift possible: motor -70%) --
    uphill 0 deg, angle noise 1.5, gyro noise  3: lowest output LIFT 3.85 V / HOLD alone 3.85 V (full 3.85)
-   uphill 2 deg, angle noise 1.5, gyro noise  3: lowest output LIFT 3.85 V / HOLD alone 3.85 V (full 3.85)
-   uphill 5 deg, angle noise 1.5, gyro noise  3: lowest output LIFT 2.97 V / HOLD alone 2.97 V (full 3.85)
+   uphill 2 deg, angle noise 1.5, gyro noise  3: lowest output LIFT 3.84 V / HOLD alone 3.85 V (full 3.85)
+   uphill 5 deg, angle noise 1.5, gyro noise  3: lowest output LIFT 3.28 V / HOLD alone 2.97 V (full 3.85)
    uphill 0 deg, angle noise 1.5, gyro noise 15: lowest output LIFT 3.42 V / HOLD alone 3.85 V (full 3.85)
-   uphill 2 deg, angle noise 1.5, gyro noise 15: lowest output LIFT 3.52 V / HOLD alone 3.85 V (full 3.85)
-   uphill 5 deg, angle noise 1.5, gyro noise 15: lowest output LIFT 2.87 V / HOLD alone 2.75 V (full 3.85)
+   uphill 2 deg, angle noise 1.5, gyro noise 15: lowest output LIFT 3.67 V / HOLD alone 3.85 V (full 3.85)
+   uphill 5 deg, angle noise 1.5, gyro noise 15: lowest output LIFT 3.01 V / HOLD alone 2.75 V (full 3.85)
 7. Random torture: 200k steps, output must never exceed the rider's own request
    above the rider's power cap (random caps 30-100%): 0
    violations while relay on: 0

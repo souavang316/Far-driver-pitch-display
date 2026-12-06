@@ -158,7 +158,7 @@ static volatile uint16_t dacIdleCodeCache = 0;   // idle DAC code, refreshed by 
 // ---- HOLD mode (wheelie hold): PID on the frame angle, rider's throttle is always the ceiling ----
 #define HOLD_ENGAGE_BELOW   9.0f    // controller takes over this many degrees below the target
 #define HOLD_EXIT_DEG       4.0f    // front back under this = landed: hand control back
-#define LIFT_REQ            0.90f   // LIFT (HOLD mode): a twist above this = "bring it up"; less rides normally
+#define LIFT_REQ            0.60f   // LIFT (HOLD mode): a grip twist above this = "bring it up"; less rides normally (was 0.90: ride 85 armed 6 of 21 pops; the worst overshoots were at 56-63 %; 0.60 arms 17)
 #define LIFT_START_DEG      1.0f    // under this the rider's full power breaks the front loose; the climb is controlled from here (sim grid 2026-12-05: 2 deg let the punch carry 3 sims over)
 #define LIFT_MAX_DPS        25.0f   // climb speed far from the target...
 #define LIFT_K              3.0f    // ...slowing by this many deg/s per degree still to go...
@@ -167,7 +167,9 @@ static volatile uint16_t dacIdleCodeCache = 0;   // idle DAC code, refreshed by 
 #define LIFT_KI             0.010f  // the climb's base power learns what this bike needs (per deg/s per s)
 #define LIFT_BASE           0.60f   // first guess of the base power when the climb starts
 #define LIFT_ARM_DPS        5.0f    // ...and only while the front is really coming up (angle noise / a hill alone never arms it)
-#define LIFT_HANDOVER_DEG   1.0f    // this close to the target, the HOLD balance takes over (base power carried over)
+#define LIFT_HANDOVER_DEG   1.0f    // WITHOUT the gyro rate: this close to the target the HOLD PID takes over (base power carried over)
+#define BRAKE_RETURN_S      1.0f    // HOLD mode: after the brake lever, power comes back from zero to full over this (no surge)
+#define LIFT_DOWN_DPS       15.0f   // LIFT holding: above the target, come back down at LIFT_K deg/s per degree over, at most this
 #define HOLD_EXIT_REQ       0.12f   // rider throttle under 12% = rolled off: hand control back instantly
 #define HOLD_KP             0.020f  // power fraction per degree below target
 #define HOLD_KD             0.015f  // power fraction per deg/s (rising fast = less power, falling = more)
@@ -197,7 +199,11 @@ uint8_t govMode = GOV_MODE_LIMIT;      // LIMIT = ceiling + cut (classic) / HOLD
 float   holdTargetDeg = 15.0f;         // HOLD mode target angle (rider-adjustable on the GOVERNOR page)
 bool    holdActive = false;
 bool    liftOn = false;                    // LIFT (wheelie page, HOLD mode): the dash meters the climb to the HOLD angle. Saved per rider (riderGov.lift)
-volatile bool liftClimbing = false;        // LIFT climb in progress (display / log)
+volatile bool liftClimbing = false;        // LIFT is bringing the front up (below target - LIFT_HANDOVER_DEG; display / log)
+// brake lever as the controller reports it (the lever switch cuts motor power in the controller; the bit
+// arrives with the rpm, ~5 Hz, so up to ~0.2 s late). Only while the controller is talking.
+static inline bool ctrlBrake() { return fd.commsActive && fdCfg.brake; }
+volatile bool liftActive = false;          // LIFT's rate loop has the throttle (climb or hold); false = HOLD PID / rider
 bool    ceilingCut = false;            // GOV_CEILING_DEG ceiling currently cutting (log / display)            // HOLD controller currently balancing (for log / display)
 #define THROTTLE_FAULT_HI_V 4.85f                // above a hall throttle's ~4.2-4.4 V max: signal pulled toward 5 V
 #define THROTTLE_ADC_CEIL_V 3.00f                // ESP32-S3 ADC at 11 dB tops out ~3.1 V: at/near this the reading
@@ -1856,6 +1862,8 @@ void readThrottleAndDriveDAC(float relativePitch) {
         static float holdI = HOLD_BASE;
         static bool holdLandRamp = false;
         static bool liftClimb = false;                                     // LIFT is metering the climb (HOLD mode only)
+        static bool brakeSoft = false;                                     // HOLD mode: brake seen, power held / coming back gently
+        static float brakeRampV = 0.0f;
         if (wheelieGovEnabled && govMode == GOV_MODE_HOLD) {
             // ---------------- WHEELIE HOLD ----------------
             // Below (target - 9): rider has full, instant throttle to pop it up (only a hard cut at the cutoff).
@@ -1866,33 +1874,41 @@ void readThrottleAndDriveDAC(float relativePitch) {
             float tgt = fminf(holdTargetDeg, targetPitchCut - 3.0f);
             float engage = fmaxf(tgt - HOLD_ENGAGE_BELOW, 3.0f);
             govPredicted = rel + fmaxf(0.0f, rateF) * HOLD_CUT_LEAD_S;
-            // LIFT: with a near-full twist, take over as soon as the front is 1 deg up and meter the climb.
-            // "Full twist" = the GRIP position, not the request: a rider capped at 60 % power still arms it
-            // with a full twist (the climb's output stays under the hand, so under the cap too).
+            // LIFT: with the grip past LIFT_REQ, take over as soon as the front is 1 deg up and meter the climb.
+            // Measured on the GRIP position, not the request: a capped rider still arms it (the output stays
+            // under the hand, so under the cap too).
             if (!holdActive && liftOn && pos >= LIFT_REQ && rel >= LIFT_START_DEG && rel < tgt - LIFT_HANDOVER_DEG && rateF >= LIFT_ARM_DPS) {
                 holdActive = true; liftClimb = true; holdI = LIFT_BASE; holdLandRamp = false;
             }
-            if (!holdActive && rel >= engage && reqFrac >= HOLD_EXIT_REQ) { holdActive = true; holdI = HOLD_BASE; }
+            // LIFT ON + gyro rate: LIFT's rate loop also runs a hold that HOLD's own engage started (part twist)
+            if (!holdActive && rel >= engage && reqFrac >= HOLD_EXIT_REQ) { holdActive = true; holdI = HOLD_BASE; if (liftOn && useGyro) liftClimb = true; }
             if (holdActive && reqFrac < HOLD_EXIT_REQ) { holdActive = false; holdLandRamp = false; }   // rolled off: instant re-pop
             float exitDeg = liftClimb ? LIFT_START_DEG - 1.0f : HOLD_EXIT_DEG;                         // a climb starts under HOLD_EXIT_DEG
             if (holdActive && rel < exitDeg) { holdActive = false; holdLandRamp = true; }             // landed with it held: soft return
             if (!holdActive || !liftOn) liftClimb = false;
-            if (liftClimb && rel >= tgt - LIFT_HANDOVER_DEG) liftClimb = false;                       // arrived: HOLD balances from here
-            liftClimbing = liftClimb;
+            // With the gyro rate, LIFT's rate loop holds the angle too (one controller, no handover: ride 85 showed
+            // the HOLD PID drifting high and catching the sink late after a perfect climb; sim wobble +/-0.5-0.8 deg
+            // vs +/-2-6). Without the gyro the angle-difference rate lags ~0.1 s and the rate loop swings, so the
+            // HOLD PID takes over near the target as before. Once handed over it stays HOLD until the pop ends.
+            if (liftClimb && !useGyro && rel >= tgt - LIFT_HANDOVER_DEG) liftClimb = false;
+            liftClimbing = liftClimb && rel < tgt - LIFT_HANDOVER_DEG;
+            liftActive = liftClimb && holdActive;
             if (govPredicted >= targetPitchCut) {
                 finalOutputVoltage = dacIdleVolts();                                   // hard cut, always
                 holdI = fmaxf(HOLD_I_MIN, holdI - 0.5f * dtg);
             } else if (holdActive && liftClimb) {
-                // climb speed wanted: fast far from the target, slowing as it gets close
-                float rStar = constrain(LIFT_K * (tgt - rel), LIFT_MIN_DPS, LIFT_MAX_DPS);
+                // rise speed wanted: LIFT_K deg/s per degree still to go (fast far below, zero at the target,
+                // negative = come back down above it). Without the gyro (climb only) never slower than LIFT_MIN_DPS.
+                float rStar = constrain(LIFT_K * (tgt - rel), -LIFT_DOWN_DPS, LIFT_MAX_DPS);
+                if (!useGyro) rStar = fmaxf(rStar, LIFT_MIN_DPS);
                 float e = rStar - rateF;                                                // + = climbing too slowly
-                if (dtg > 0.0f && dtg < 0.1f) holdI = constrain(holdI + LIFT_KI * e * dtg, HOLD_I_MIN, HOLD_I_MAX);
+                if (dtg > 0.0f && dtg < 0.1f && !brakeSoft) holdI = constrain(holdI + LIFT_KI * e * dtg, HOLD_I_MIN, HOLD_I_MAX);
                 float u = constrain(holdI + LIFT_KR * e, 0.0f, 1.0f);
                 float out = (u < 0.02f) ? dacIdleVolts() : thStart + u * span;
                 finalOutputVoltage = fminf(out, request);                              // never more than the hand asks
             } else if (holdActive) {
                 float err = tgt - rel;
-                if (dtg > 0.0f && dtg < 0.1f) holdI = constrain(holdI + HOLD_KI * err * dtg, HOLD_I_MIN, HOLD_I_MAX);
+                if (dtg > 0.0f && dtg < 0.1f && !brakeSoft) holdI = constrain(holdI + HOLD_KI * err * dtg, HOLD_I_MIN, HOLD_I_MAX);
                 float u = constrain(holdI + HOLD_KP * err - HOLD_KD * rateF, 0.0f, 1.0f);
                 float out = (u < 0.02f) ? dacIdleVolts() : thStart + u * span;
                 finalOutputVoltage = fminf(out, request);                              // never more than the hand asks
@@ -1903,9 +1919,28 @@ void readThrottleAndDriveDAC(float relativePitch) {
                 }
                 if (finalOutputVoltage >= request - 0.02f || reqFrac < HOLD_EXIT_REQ) holdLandRamp = false;
             }
+            // BRAKE: the lever cuts motor power in the controller, but the front falling meanwhile would make
+            // LIFT/HOLD wind their base power up -> a surge when the lever is let go with the throttle open.
+            // So: no learning while braking or coming back; the dash's own output stays at zero pull while the
+            // brake is on (the controller ignores it then anyway; and it covers the ~0.2 s the release takes to
+            // reach the dash); after the release power climbs from zero to full over BRAKE_RETURN_S. Ends once
+            // HOLD/LIFT/the rider want less than the ramp, or the rider rolls off.
+            {
+                bool brk = ctrlBrake();
+                if (brk) {
+                    if (!brakeSoft && (holdActive || reqFrac >= HOLD_EXIT_REQ))
+                        eventLog("BRAKE in HOLD%s: at %.1f deg, learning held, power back over %.1f s after release", liftOn ? "/LIFT" : "", rel, BRAKE_RETURN_S);
+                    brakeSoft = true; brakeRampV = thStart;
+                } else if (brakeSoft && dtg > 0.0f && dtg < 0.1f) brakeRampV += (span / BRAKE_RETURN_S) * dtg;
+                if (brakeSoft) {
+                    if (finalOutputVoltage > brakeRampV) finalOutputVoltage = brakeRampV;
+                    else if (!brk) brakeSoft = false;                                  // caught up: normal from here
+                    if (!brk && reqFrac < HOLD_EXIT_REQ) brakeSoft = false;          // rolled off
+                }
+            }
             govRecovering = false;
         } else if (wheelieGovEnabled) {
-            holdActive = false; holdLandRamp = false; liftClimb = false; liftClimbing = false;
+            holdActive = false; holdLandRamp = false; liftClimb = false; liftClimbing = false; liftActive = false; brakeSoft = false;
             // Look-ahead only once the front is really up: on the ground, bumps/landings make short rate
             // spikes that must not trim power. Trim zone never starts below GOV_ZONE_FLOOR_DEG, so a low
             // cutoff can't eat into normal riding (cut 10 used to trim from 0 deg = always).
@@ -1940,7 +1975,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
             }
             if (finalOutputVoltage >= request - 0.02f) govRecovering = false;       // caught up with the rider
         } else {
-            govRecovering = false; holdActive = false; holdLandRamp = false; liftClimb = false; liftClimbing = false;
+            govRecovering = false; holdActive = false; holdLandRamp = false; liftClimb = false; liftClimbing = false; liftActive = false; brakeSoft = false;
             govPredicted = relativePitch;
         }
         // ---- 30 DEG CEILING (always on while the dash drives the throttle: GOV ON or OFF, not BYPASS) ----
@@ -3020,7 +3055,7 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             liftOn = !liftOn;
             eventLog("LIFT: %s (HOLD %.0f deg, cutoff %.0f deg)", liftOn ? "ON" : "OFF", holdTargetDeg, targetPitchCut);
             savePitchCut();                                             // the selected rider keeps it
-            toast(liftOn ? "LIFT ON: ROLL, THEN TWIST FULLY - DASH BRINGS IT UP. ROLL OFF = DOWN" : "LIFT OFF");
+            toast(liftOn ? "LIFT ON: ROLL, THEN TWIST PAST HALF - DASH BRINGS IT UP. ROLL OFF = DOWN" : "LIFT OFF");
             return;
         }
         if (tx >= 240 && tx <= 260 && ty >= 10 && ty <= 70) {           // MODE / HOLD - / HOLD +

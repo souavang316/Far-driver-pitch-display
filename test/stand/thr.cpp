@@ -42,7 +42,7 @@ static bool ceilingCut=false;
 #define OBSERVE_NET_DEG 30.0f
 static void popSample(float,float,float,float){}
 static uint8_t govMode=0; static float holdTargetDeg=15; static bool holdActive=false;
-#define LIFT_REQ 0.90f           // LIFT (keep in step with main.cpp)
+#define LIFT_REQ 0.60f           // LIFT (keep in step with main.cpp)
 #define LIFT_START_DEG 1.0f
 #define LIFT_MAX_DPS 25.0f
 #define LIFT_K 3.0f
@@ -52,7 +52,10 @@ static uint8_t govMode=0; static float holdTargetDeg=15; static bool holdActive=
 #define LIFT_BASE 0.60f
 #define LIFT_ARM_DPS 5.0f
 #define LIFT_HANDOVER_DEG 1.0f
-static bool liftOn=false; static volatile bool liftClimbing=false;
+#define LIFT_DOWN_DPS 15.0f
+#define BRAKE_RETURN_S 1.0f
+static bool simBrake=false; static inline bool ctrlBrake(){ return simBrake; }
+static bool liftOn=false; static volatile bool liftClimbing=false; static volatile bool liftActive=false;
 #define GOV_RATE_TAU_S 0.05f
 #define GOV_GYRO_TAU_S 0.02f
 #define GOV_TRIM_ZONE_DEG 5.0f
@@ -300,11 +303,12 @@ int main(){
     riderPowerPct=100; tick(0.85f,0,40); }
   printf("22. LIFT (HOLD mode): full twist from rolling, the dash meters the climb to the HOLD angle (bike fitted to ride 71 + variants)\n");
   { struct Case{const char* n; float A,tau,bal,G;} cs[]={{"ride71 fit",1403,0.11f,32.7f,1903},{"motor -20%",1122,0.11f,32.7f,1903},{"motor +20%",1684,0.11f,32.7f,1903},{"lag 0.20s",1403,0.20f,32.7f,1903},{"bal 28",1403,0.11f,28,1903},{"bal 38",1403,0.11f,38,1903}};
-    float climbPeak=0;
+    float climbPeak=0; std::vector<float> trV, trTh;
     auto run=[&](const Case& c, bool lift, float tgt, float thrV, float& peak, float& maxRise, float& sd, int& flips){
       liftOn=lift; govMode=GOV_MODE_HOLD; holdTargetDeg=tgt; targetPitchCut=20; wheelieGovEnabled=true; simGyroOn=false; tick(0.85f,0,60);
       simGyroOn=true; simGyroNoise=15.0f; gyroSeed=1; float th=0,w=0,ul=0; peak=0; maxRise=0; flips=0; float s1=0,s2=0; int n=0;
-      for(int k=0;k<400;k++){ simGyroDps=w; tick(thrV,th,1); float v=outV(); float u=v<1.16f?0:(v-1.15f)/(3.85f-1.15f); ul+=(u-ul)*(0.01f/c.tau);
+      trV.clear(); trTh.clear();
+      for(int k=0;k<400;k++){ simGyroDps=w; tick(thrV,th,1); float v=outV(); trV.push_back(v); trTh.push_back(th); float u=v<1.16f?0:(v-1.15f)/(3.85f-1.15f); ul+=(u-ul)*(0.01f/c.tau);
         float a=c.A*ul - c.G*sinf((c.bal-th)*3.14159f/180); if(th<=0&&a<0){a=0;w=0;} w+=a*0.01f; th+=w*0.01f; if(th<0){th=0;w=0;}
         if(th>60){ flips=1; break; } if(th>peak) peak=th; if(k<120) climbPeak=peak; if(w>maxRise) maxRise=w; if(k>=200){ s1+=th; s2+=th*th; n++; } }
       sd=n?sqrtf(fmaxf(0,s2/n-(s1/n)*(s1/n))):0; simGyroOn=false; simGyroNoise=0; liftOn=false; };
@@ -316,9 +320,21 @@ int main(){
         check(cp<=tgt+8.0f,"LIFT: climb overshot the target by more than 8 deg"); check(cp<GOV_CEILING_DEG,"LIFT: climb reached the ceiling");
         if(!slow){ check(!f1,"LIFT: the bike flipped over"); check(r1<=60.0f,"LIFT: climb faster than 60 deg/s"); } } }
     // part throttle: LIFT must not act (rides exactly like HOLD without LIFT)
-    { float p0,r0,s0,p1,r1,s1; int f0,f1; run(cs[0],false,12,3.6f,p0,r0,s0,f0); run(cs[0],true,12,3.6f,p1,r1,s1,f1);
+    { // under LIFT_REQ LIFT must not start a climb: identical to HOLD until HOLD's own engage angle (3 deg at target 12);
+      // from there (gyro rate) LIFT's rate loop holds instead of the HOLD PID - by design
+      float p0,r0,s0,p1,r1,s1; int f0,f1; Case strong={"motor +50%",2105,0.11f,32.7f,1903};
+      run(strong,false,12,2.9f,p0,r0,s0,f0); auto v0=trV, t0=trTh; run(strong,true,12,2.9f,p1,r1,s1,f1);
       check(p0>3.0f,"part-twist case never lifted the front (check would be meaningless)");
-      printf("   part twist (3.6 V = 81%%, lifts the front): without LIFT peak %.1f, with LIFT peak %.1f (must match)\n",p0,p1); check(fabsf(p0-p1)<0.01f,"LIFT acted below a full twist"); }
+      int same=1; for(size_t i=0;i<v0.size()&&i<trV.size()&&t0[i]<3.0f;i++) if(fabsf(v0[i]-trV[i])>0.001f||fabsf(t0[i]-trTh[i])>0.001f) same=0;
+      printf("   part twist (2.9 V = 59%%, under LIFT_REQ, motor +50%% bike): same as HOLD up to 3 deg: %s; then held: without LIFT peak %.1f +/-%.1f, with LIFT peak %.1f +/-%.1f%s\n",same?"yes":"NO",p0,s0,p1,s1,f1?" FLIPS":"");
+      check(same,"LIFT acted below LIFT_REQ before HOLD's engage angle"); check(!f1,"LIFT flipped at part twist"); }
+    { // gyro rate: LIFT's rate loop keeps the hold; no gyro rate: the HOLD PID takes over near the target
+      for(int g=1; g>=0; g--){ liftOn=true; govMode=GOV_MODE_HOLD; holdTargetDeg=12; targetPitchCut=20; wheelieGovEnabled=true; simGyroOn=false; tick(0.85f,0,60);
+        simGyroOn=g; simGyroNoise=0; simGyroDps=8; float a3=0; tick(4.3f,0,3); for(int i=0;i<200&&a3<12.0f;i++){ a3+=0.08f; tick(4.3f,a3,1); }
+        simGyroDps=0; tick(4.3f,12.0f,30); bool lc=liftActive;
+        printf("   at the target with %s: %s holds%s\n",g?"the gyro rate":"NO gyro rate",lc?"LIFT's rate loop":"the HOLD PID",holdActive?"":" (NOT HOLDING)");
+        check(holdActive,"not holding at the target"); check(g?lc:!lc, g?"gyro rate: LIFT's rate loop should hold":"no gyro rate: the HOLD PID should hold");
+        simGyroOn=false; liftOn=false; tick(0.85f,0,60); } }
     // roll-off mid-climb: control straight back to the rider (idle)
     { liftOn=true; govMode=GOV_MODE_HOLD; holdTargetDeg=12; targetPitchCut=20; wheelieGovEnabled=true; tick(0.85f,0,60);
       tick(4.3f,0,5); for(int i=0;i<6;i++) tick(4.3f,1.0f+i,1); bool climbing=liftClimbing; tick(0.85f,7,2);
@@ -328,8 +344,8 @@ int main(){
   printf("23. LIFT edge cases: targets, sensor faults, rider habits, capped riders, ground false triggers (vs HOLD without LIFT)\n");
   { struct Bk{ float A,tau,bal,G; };
     struct Opt{ float tgt=12, cut=20; bool gyro=true; float gNoise=15, gBias=0; int delayTicks=0; float aNoise=0; int gyroLossAt=-1, freezeAt=-1;
-                float thr=4.3f; int ease=-1; float easeV=3.3f; int rollAt=-1, retwistAt=-1; bool dither=false; uint8_t cap=100; float slope=0; int steps=600; };
-    struct Res{ float peak=0, maxRise=0, sd=0, minOut=9, avgEnd=0, outAtFreeze=9; int flips=0, overHand=0, overCap=0, climbTicks=0; };
+                float thr=4.3f; int brakeAt=-1, brakeLen=40, brakeLag=20; int ease=-1; float easeV=3.3f; int rollAt=-1, retwistAt=-1; bool dither=false; uint8_t cap=100; float slope=0; int steps=600; };
+    struct Res{ float peak=0, maxRise=0, sd=0, minOut=9, avgEnd=0, outAtFreeze=9; int flips=0, overHand=0, overCap=0, climbTicks=0; float liftAt=99, outAfterBrake=0, peakAfterBrake=0, thAtBrake=0; };
     auto sim=[&](const Bk& b, bool lift, const Opt& o)->Res{ Res R;
       liftOn=lift; govMode=GOV_MODE_HOLD; holdTargetDeg=o.tgt; targetPitchCut=o.cut; wheelieGovEnabled=true; riderPowerPct=100; simGyroOn=false; simGyroBias=0; tick(0.85f,o.slope,60);
       riderPowerPct=o.cap; simGyroOn=o.gyro; simGyroNoise=o.gNoise; simGyroBias=o.gBias; gyroSeed=1;
@@ -340,15 +356,20 @@ int main(){
         if(k==o.gyroLossAt) simGyroOn=false;
         float tv=o.thr; if(o.ease>=0&&k>=o.ease) tv=o.easeV; if(o.dither) tv=(k/7)%2?4.05f:3.80f;
         if(o.rollAt>=0&&k>=o.rollAt&&(o.retwistAt<0||k<o.retwistAt)) tv=0.85f;
+        bool plantBrk=o.brakeAt>=0&&k>=o.brakeAt&&k<o.brakeAt+o.brakeLen; simBrake=o.brakeAt>=0&&k>=o.brakeAt+o.brakeLag&&k<o.brakeAt+o.brakeLen+o.brakeLag; if(k==o.brakeAt) R.thAtBrake=th;
         simGyroDps=w; nowMs+=10; standBeatMs=nowMs; if(o.freezeAt<0||k<o.freezeAt) imuBeatMs=nowMs; dacLastOkMs=nowMs; simThrottleV=tv; simSampleI=0; readThrottleAndDriveDAC(seen);
-        float v=outV(); if(v>lastReqV+0.01f) R.overHand++; if(v>capV+0.01f) R.overCap++; if(liftClimbing) R.climbTicks++;
+        float v=outV(); if(v>lastReqV+0.01f) R.overHand++; if(v>capV+0.01f) R.overCap++; if(liftClimbing){ R.climbTicks++; if(R.liftAt>90) R.liftAt=seen; }
         if(o.freezeAt>=0&&k==o.freezeAt+15) R.outAtFreeze=v;
-        float u=v<1.16f?0:(v-1.15f)/(3.85f-1.15f); ul+=(u-ul)*(0.01f/b.tau);
-        float a=b.A*ul-b.G*sinf((b.bal-th)*3.14159f/180); if(th<=0&&a<0){a=0;w=0;} w+=a*0.01f; th+=w*0.01f; if(th<0){th=0;w=0;}
+        float u=v<1.16f?0:(v-1.15f)/(3.85f-1.15f); if(plantBrk) u=0;                   // brake switch: the controller cuts the motor
+        ul+=(u-ul)*(0.01f/b.tau);
+        if(o.brakeAt>=0&&k>=o.brakeAt+o.brakeLen&&k<o.brakeAt+o.brakeLen+25&&v>R.outAfterBrake) R.outAfterBrake=v;   // first 0.25 s after release
+        if(o.brakeAt>=0&&k>=o.brakeAt+o.brakeLen&&th>R.peakAfterBrake) R.peakAfterBrake=th;
+        float a=b.A*ul-b.G*sinf((b.bal-th)*3.14159f/180); if(plantBrk&&th>0) a-=400;   // rear brake pulls the front down
+        if(th<=0&&a<0){a=0;w=0;} w+=a*0.01f; th+=w*0.01f; if(th<0){th=0;w=0;}
         if(th>60){R.flips=1;break;} if(th>R.peak)R.peak=th; if(w>R.maxRise)R.maxRise=w; if(k>20&&v<R.minOut)R.minOut=v;
         if(k>=o.steps-200){s1+=th;s2+=th*th;n++;R.avgEnd+=th;} }
       R.sd=n?sqrtf(fmaxf(0,s2/n-(s1/n)*(s1/n))):0; R.avgEnd=n?R.avgEnd/n:0;
-      simGyroOn=false; simGyroNoise=0; simGyroBias=0; liftOn=false; riderPowerPct=100; nowMs+=10; imuBeatMs=nowMs; tick(0.85f,0,60); return R; };
+      simGyroOn=false; simGyroNoise=0; simGyroBias=0; simBrake=false; liftOn=false; riderPowerPct=100; nowMs+=10; imuBeatMs=nowMs; tick(0.85f,0,60); return R; };
     Bk fit={1403,0.11f,32.7f,1903};
     auto row=[&](const char* name, const Bk& b, const Opt& o, bool mustNotFlip){
       Res h=sim(b,false,o), l=sim(b,true,o);
@@ -390,9 +411,22 @@ int main(){
     { Opt o; o.rollAt=50; o.retwistAt=70; row("rolls off mid-climb, re-twists 0.2 s",fit,o,true); }
     { Opt o; o.rollAt=50; o.retwistAt=58; row("blips off 80 ms mid-climb",fit,o,true); }
     { Opt o; o.steps=1500; Res l=row("holds full twist 15 s",fit,o,true); check(fabsf(l.avgEnd-12)<3.0f,"LIFT/HOLD drifted off the target in a long hold"); }
+    printf("   -- brake lever mid-wheelie, throttle held (controller cuts the motor; the dash sees press and release 0.2 s late) --\n");
+    for(int lift=1; lift>=0; lift--) for(float t: {8.0f,12.0f}) for(int len: {20,40,80}){ Opt o; o.tgt=t; o.brakeAt=200; o.brakeLen=len; o.steps=700;
+      Res l=sim(fit,lift,o); char nm[80]; snprintf(nm,sizeof nm,"%s t%.0f, brake %.1f s",lift?"LIFT":"HOLD",t,len/100.0f);
+      printf("   %-26s at %4.1f deg: first 0.25 s after release out max %.2f V (zero pull 1.15, full 3.85); peak after %4.1f%s; end %4.1f\n",nm,l.thAtBrake,l.outAfterBrake,l.peakAfterBrake,l.flips?" FLIPS":"",l.avgEnd);
+      check(!l.flips,"flipped after a brake mid-wheelie"); check(l.overHand==0,"brake test: output above the hand");
+      check(l.outAfterBrake<1.15f+0.15f*2.7f,"power surged back after the brake (more than 15 % in the first 0.25 s)");
+      check(l.peakAfterBrake<20.0f,"front went past the cutoff after the brake");
+      if(lift) check(l.peakAfterBrake<t+4.5f,"LIFT overshot more than 4.5 deg coming back after the brake (base power wound up?)"); }
+    printf("   -- part twist 62-88 %% (LIFT arms at 60 %%; bikes that can lift at part throttle) --\n");
+    { NB pb[]={{"strong motor +50%",{2105,0.11f,32.7f,1903}},{"light front (G -30%)",{1403,0.11f,32.7f,1332}},{"low balance 24 deg",{1403,0.11f,24,1903}},{"ride-71 bike",fit}};
+      for(auto& nb: pb) for(float tv: {3.0f,3.4f,3.8f}) for(float t: {8.0f,12.0f}){ Opt o; o.tgt=t; o.thr=tv; char nm[64]; snprintf(nm,sizeof nm,"%s %.0f%% t%.0f",nb.n,100*(tv-1.0f)/3.2f,t); row(nm,nb.b,o,true); } }
     printf("   -- capped riders (full twist) --\n");
     for(uint8_t c3: {60,80}){ Opt o; o.tgt=8; o.cap=c3; char nm[48]; snprintf(nm,sizeof nm,"rider cap %u %%, target 8",(unsigned)c3); Res l=row(nm,fit,o,true);
       if(c3==80) check(l.climbTicks>0,"LIFT never armed for a capped rider at full twist"); }
+    { Opt o; o.tgt=8; o.cap=50; Res l=row("rider cap 50 %, motor +50% bike, t8",Bk{2105,0.11f,32.7f,1903},o,true);
+      check(l.peak>3.0f,"cap-50 test: the front never lifted (check meaningless)"); check(l.liftAt<3.0f,"LIFT did not arm (before HOLD's 3 deg) for a rider capped under LIFT_REQ at full twist"); printf("   (cap 50: LIFT took over at %.1f deg)\n",l.liftAt); }
     printf("   -- ground: full twist, front stays down (no lift possible: motor -70%%) --\n");
     { Bk weak={420,0.11f,32.7f,1903};
       for(float gn: {3.0f,15.0f}) for(float sl: {0.0f,2.0f,5.0f}){ Opt o; o.tgt=8; o.slope=sl; o.aNoise=1.5f; o.gNoise=gn; Res l=sim(weak,true,o), h=sim(weak,false,o);
@@ -403,14 +437,14 @@ int main(){
   printf("7. Random torture: 200k steps, output must never exceed the rider's own request\n");
   std::mt19937 r(7); std::uniform_real_distribution<float> U(0,1); int viol=0, stockSteps=0;
   int capViol=0;
-  for(int i=0;i<200000;i++){ if(i%997==0){ riderPowerPct=(uint8_t)(U(r)<0.3f?100:30+70*U(r)); govMode=U(r)<0.5f?GOV_MODE_HOLD:GOV_MODE_LIMIT; liftOn=U(r)<0.5f; holdTargetDeg=5+15*U(r); targetPitchCut=fmaxf(holdTargetDeg+3,10+15*U(r)); } wheelieGovEnabled=U(r)<0.7f; float th=U(r)<0.05f?5.0f*U(r)+0.0f: 0.85f+3.4f*U(r); float p=-10+60*U(r);
+  for(int i=0;i<200000;i++){ if(i%997==0){ riderPowerPct=(uint8_t)(U(r)<0.3f?100:30+70*U(r)); govMode=U(r)<0.5f?GOV_MODE_HOLD:GOV_MODE_LIMIT; liftOn=U(r)<0.5f; simBrake=U(r)<0.2f; holdTargetDeg=5+15*U(r); targetPitchCut=fmaxf(holdTargetDeg+3,10+15*U(r)); } wheelieGovEnabled=U(r)<0.7f; float th=U(r)<0.05f?5.0f*U(r)+0.0f: 0.85f+3.4f*U(r); float p=-10+60*U(r);
     nowMs+=10; if(U(r)>0.01f) imuBeatMs=nowMs; if(U(r)>0.01f) dacLastOkMs=nowMs; if(U(r)<0.002f) guardLatch=true; simThrottleV=th;
     readThrottleAndDriveDAC(p); float req=lastReqV; float o=outV();
     if(!relay){ stockSteps++; continue; }          // relay off = stock path: governor physically bypassed (architecture limit)
     if(o>req+0.01f) viol++;
     if(o>1.15f+fmaxf(riderPowerPct,30)/100.0f*(3.85f-1.15f)+0.01f) capViol++;
     if(wheelieGovEnabled && p>=26 && o>0.9f) viol++; }
-  liftOn=false; govMode=GOV_MODE_LIMIT; targetPitchCut=25; riderPowerPct=100; check(capViol==0,"random test: output above the rider's power cap"); printf("   above the rider's power cap (random caps 30-100%%): %d\n",capViol);
+  simBrake=false; liftOn=false; govMode=GOV_MODE_LIMIT; targetPitchCut=25; riderPowerPct=100; check(capViol==0,"random test: output above the rider's power cap"); printf("   above the rider's power cap (random caps 30-100%%): %d\n",capViol);
   check(viol==0,"random test violations"); printf("   violations while relay on: %d\n   steps on the STOCK path (DAC dead, governor bypassed): %d of 200000\n",viol,stockSteps);
   printf("\n%s\n", fails? "SOME CHECKS FAILED":"ALL CHECKS PASSED");
 }
