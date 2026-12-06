@@ -1,3 +1,4 @@
+#include <string>
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
@@ -41,6 +42,16 @@ static bool ceilingCut=false;
 #define OBSERVE_NET_DEG 30.0f
 static void popSample(float,float,float,float){}
 static uint8_t govMode=0; static float holdTargetDeg=15; static bool holdActive=false;
+#define LIFT_REQ 0.90f           // LIFT (keep in step with main.cpp)
+#define LIFT_START_DEG 1.0f
+#define LIFT_MAX_DPS 25.0f
+#define LIFT_K 3.0f
+#define LIFT_MIN_DPS 6.0f
+#define LIFT_KR 0.020f
+#define LIFT_KI 0.010f
+#define LIFT_BASE 0.60f
+#define LIFT_HANDOVER_DEG 1.0f
+static bool liftOn=false; static volatile bool liftClimbing=false;
 #define GOV_RATE_TAU_S 0.05f
 #define GOV_GYRO_TAU_S 0.02f
 #define GOV_TRIM_ZONE_DEG 5.0f
@@ -286,17 +297,44 @@ int main(){
     riderPowerPct=0; tick(0.85f,0,40); tick(4.2f,0,5); float floor0=outV();
     printf("   corrupt cap 0%%: full twist %.2f V (treated as the 30%% minimum, %.2f V)\n",floor0,st+0.3f*span); check(fabsf(floor0-(st+0.3f*span))<0.05f,"cap below the minimum not clamped");
     riderPowerPct=100; tick(0.85f,0,40); }
+  printf("22. LIFT (HOLD mode): full twist from rolling, the dash meters the climb to the HOLD angle (bike fitted to ride 71 + variants)\n");
+  { struct Case{const char* n; float A,tau,bal,G;} cs[]={{"ride71 fit",1403,0.11f,32.7f,1903},{"motor -20%",1122,0.11f,32.7f,1903},{"motor +20%",1684,0.11f,32.7f,1903},{"lag 0.20s",1403,0.20f,32.7f,1903},{"bal 28",1403,0.11f,28,1903},{"bal 38",1403,0.11f,38,1903}};
+    float climbPeak=0;
+    auto run=[&](const Case& c, bool lift, float tgt, float thrV, float& peak, float& maxRise, float& sd, int& flips){
+      liftOn=lift; govMode=GOV_MODE_HOLD; holdTargetDeg=tgt; targetPitchCut=20; wheelieGovEnabled=true; simGyroOn=false; tick(0.85f,0,60);
+      simGyroOn=true; simGyroNoise=15.0f; gyroSeed=1; float th=0,w=0,ul=0; peak=0; maxRise=0; flips=0; float s1=0,s2=0; int n=0;
+      for(int k=0;k<400;k++){ simGyroDps=w; tick(thrV,th,1); float v=outV(); float u=v<1.16f?0:(v-1.15f)/(3.85f-1.15f); ul+=(u-ul)*(0.01f/c.tau);
+        float a=c.A*ul - c.G*sinf((c.bal-th)*3.14159f/180); if(th<=0&&a<0){a=0;w=0;} w+=a*0.01f; th+=w*0.01f; if(th<0){th=0;w=0;}
+        if(th>60){ flips=1; break; } if(th>peak) peak=th; if(k<120) climbPeak=peak; if(w>maxRise) maxRise=w; if(k>=200){ s1+=th; s2+=th*th; n++; } }
+      sd=n?sqrtf(fmaxf(0,s2/n-(s1/n)*(s1/n))):0; simGyroOn=false; simGyroNoise=0; liftOn=false; };
+    for(float tgt: {8.0f,12.0f,15.0f}){ printf("   target %.0f, cutoff 20:   HOLD today: peak / max rise      LIFT: peak / max rise / hold +/-\n",tgt);
+      for(auto&c:cs){ float p0,r0,s0,p1,r1,s1; int f0,f1; run(c,false,tgt,4.3f,p0,r0,s0,f0); run(c,true,tgt,4.3f,p1,r1,s1,f1); float cp=climbPeak;
+        bool slow=c.tau>0.15f;
+        printf("   %-11s %14s %5.0f deg/s  %13s %5.0f deg/s %5.1f   climb peak %4.1f%s\n",c.n,f0?"FLIPS":(std::to_string((int)lroundf(p0))+" deg").c_str(),r0,f1?"FLIPS":(std::to_string((int)lroundf(p1))+" deg").c_str(),r1,s1,cp,
+               (f1&&slow)?"  (HOLD balance with a slow controller - flips without LIFT too)":"");
+        check(cp<=tgt+8.0f,"LIFT: climb overshot the target by more than 8 deg"); check(cp<GOV_CEILING_DEG,"LIFT: climb reached the ceiling");
+        if(!slow){ check(!f1,"LIFT: the bike flipped over"); check(r1<=60.0f,"LIFT: climb faster than 60 deg/s"); } } }
+    // part throttle: LIFT must not act (rides exactly like HOLD without LIFT)
+    { float p0,r0,s0,p1,r1,s1; int f0,f1; run(cs[0],false,12,3.6f,p0,r0,s0,f0); run(cs[0],true,12,3.6f,p1,r1,s1,f1);
+      check(p0>3.0f,"part-twist case never lifted the front (check would be meaningless)");
+      printf("   part twist (3.6 V = 81%%, lifts the front): without LIFT peak %.1f, with LIFT peak %.1f (must match)\n",p0,p1); check(fabsf(p0-p1)<0.01f,"LIFT acted below a full twist"); }
+    // roll-off mid-climb: control straight back to the rider (idle)
+    { liftOn=true; govMode=GOV_MODE_HOLD; holdTargetDeg=12; targetPitchCut=20; wheelieGovEnabled=true; tick(0.85f,0,60);
+      tick(4.3f,0,5); for(int i=0;i<6;i++) tick(4.3f,1.0f+i,1); bool climbing=liftClimbing; tick(0.85f,7,2);
+      printf("   climbing at 6 deg: %s; rider rolls off -> out %.2f V, climb %s\n",climbing?"yes":"NO",outV(),liftClimbing?"STILL ON":"off");
+      check(climbing,"LIFT did not take over at the start of the climb"); check(outV()<0.9f && !liftClimbing,"roll-off did not hand control back"); liftOn=false; }
+    govMode=GOV_MODE_LIMIT; wheelieGovEnabled=true; targetPitchCut=25; }
   printf("7. Random torture: 200k steps, output must never exceed the rider's own request\n");
   std::mt19937 r(7); std::uniform_real_distribution<float> U(0,1); int viol=0, stockSteps=0;
   int capViol=0;
-  for(int i=0;i<200000;i++){ if(i%997==0) riderPowerPct=(uint8_t)(U(r)<0.3f?100:30+70*U(r)); wheelieGovEnabled=U(r)<0.7f; float th=U(r)<0.05f?5.0f*U(r)+0.0f: 0.85f+3.4f*U(r); float p=-10+60*U(r);
+  for(int i=0;i<200000;i++){ if(i%997==0){ riderPowerPct=(uint8_t)(U(r)<0.3f?100:30+70*U(r)); govMode=U(r)<0.5f?GOV_MODE_HOLD:GOV_MODE_LIMIT; liftOn=U(r)<0.5f; holdTargetDeg=5+15*U(r); targetPitchCut=fmaxf(holdTargetDeg+3,10+15*U(r)); } wheelieGovEnabled=U(r)<0.7f; float th=U(r)<0.05f?5.0f*U(r)+0.0f: 0.85f+3.4f*U(r); float p=-10+60*U(r);
     nowMs+=10; if(U(r)>0.01f) imuBeatMs=nowMs; if(U(r)>0.01f) dacLastOkMs=nowMs; if(U(r)<0.002f) guardLatch=true; simThrottleV=th;
     readThrottleAndDriveDAC(p); float req=lastReqV; float o=outV();
     if(!relay){ stockSteps++; continue; }          // relay off = stock path: governor physically bypassed (architecture limit)
     if(o>req+0.01f) viol++;
     if(o>1.15f+fmaxf(riderPowerPct,30)/100.0f*(3.85f-1.15f)+0.01f) capViol++;
     if(wheelieGovEnabled && p>=26 && o>0.9f) viol++; }
-  riderPowerPct=100; check(capViol==0,"random test: output above the rider's power cap"); printf("   above the rider's power cap (random caps 30-100%%): %d\n",capViol);
+  liftOn=false; govMode=GOV_MODE_LIMIT; targetPitchCut=25; riderPowerPct=100; check(capViol==0,"random test: output above the rider's power cap"); printf("   above the rider's power cap (random caps 30-100%%): %d\n",capViol);
   check(viol==0,"random test violations"); printf("   violations while relay on: %d\n   steps on the STOCK path (DAC dead, governor bypassed): %d of 200000\n",viol,stockSteps);
   printf("\n%s\n", fails? "SOME CHECKS FAILED":"ALL CHECKS PASSED");
 }

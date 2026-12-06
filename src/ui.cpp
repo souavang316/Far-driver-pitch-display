@@ -549,7 +549,7 @@ static struct {
     ArcGauge g;
     lv_obj_t *cutNear, *pitch, *stat, *tare, *setVal, *rider;
     lv_obj_t *thrLbl, *thrOut, *thrIn;
-    Btn gov, mode, hMinus, hPlus, tests;
+    Btn gov, mode, hMinus, hPlus, tests, lift;
     lv_obj_t *holdLbl, *holdVal;
     lv_obj_t *mph;
 } W;
@@ -602,7 +602,8 @@ static void buildWheelie() {
     W.holdVal = mkLabel(s, 392, 158, F_LG, C_WHITE, "", 84, LV_TEXT_ALIGN_CENTER);
     W.hMinus  = btnZ(W_, s, 392, 196, 40, 44, C_BTN, C_CYAN, C_CYAN, F_LG, "-", 250, 40);
     W.hPlus   = btnZ(W_, s, 436, 196, 40, 44, C_BTN, C_CYAN, C_CYAN, F_LG, "+", 250, 60);
-    // left column: the TESTS page (stand x8, test speed, ground REGEN / EASE, ANGLE TEST)
+    // left column: LIFT (HOLD mode only) and the TESTS page (stand x8, test speed, ground REGEN / EASE, ANGLE TEST)
+    W.lift    = btnZ(W_, s, 6, 120, 96, 54, C_BTN, C_LIME, C_LIME, F_SM, "", 250, 170);
     W.tests   = btnZ(W_, s, 6, 186, 96, 54, C_BTN, C_ORANGE, C_ORANGE, F_SM, "TESTS", NAV_TO(WIN_TESTS), 0);
 }
 
@@ -2015,14 +2016,17 @@ static void updateWheelie(float pitch, bool isZeroing) {
     {   char hb[10]; fmtAngle(hb, sizeof(hb), holdTargetDeg); setText(W.holdVal, hb); }
     setHidden(W.holdLbl, !hold); setHidden(W.holdVal, !hold); setHidden(W.hMinus.box, !hold); setHidden(W.hPlus.box, !hold);
     (void)obs;
+    setHidden(W.lift.box, !hold);
+    styleBtn(W.lift, liftOn ? C_LIME : C_BTN, C_LIME, liftOn ? C_INK : C_LIME, liftOn ? "LIFT\nON" : "LIFT\nOFF");
     if (govOffline) { setText(W.stat, "GOV OFFLINE!"); setTextCol(W.stat, C_RED); }
     else if (standAutoRunning() && standAutoGround() == 3) { setTextF(W.stat, "ANGLE %s", standAutoPhase()); setTextCol(W.stat, C_ORANGE); }
     else if (standAutoRunning() && standAutoGround()) { setTextF(W.stat, "GND %s %s", standAutoGround() == 2 ? "EASE" : "REGEN", standAutoPhase()); setTextCol(W.stat, C_ORANGE); }
     else if (standAutoRunning()) { setTextF(W.stat, "AUTO %u/8 %s", (unsigned)standAutoRun(), standAutoPhase()); setTextCol(W.stat, C_ORANGE); }
     else if (ceilingCut) { setText(W.stat, "CEILING!"); setTextCol(W.stat, C_RED); }
+    else if (wheelieGovEnabled && hold && liftClimbing) { setText(W.stat, "LIFTING"); setTextCol(W.stat, C_LIME); }
     else if (wheelieGovEnabled && hold && holdActive && !over) { setText(W.stat, "HOLDING"); setTextCol(W.stat, C_CYAN); }
     else setText(W.stat, throttleBypass ? "BYPASS" : !wheelieGovEnabled ? "GOV OFF" : (over ? "CUT OFF!" : (near ? "FEATHER" : "BALANCED")));
-    if (!ceilingCut && !(wheelieGovEnabled && hold && holdActive && !over)) setTextCol(W.stat, pCol);
+    if (!ceilingCut && !(wheelieGovEnabled && hold && (holdActive || liftClimbing) && !over)) setTextCol(W.stat, pCol);
     setHidden(W.tare, !isZeroing);
     if (throttleBypass) styleBtn(W.gov, C_ORANGE, C_ORANGE, C_INK, "BYPASS");
     else styleBtn(W.gov, wheelieGovEnabled ? C_LIME : C_BTN, wheelieGovEnabled ? C_LIME : C_RED,

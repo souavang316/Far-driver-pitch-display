@@ -119,6 +119,30 @@
    HOLD 12/25, throttle pinned, random angles, 30 s: 0 runs above the cap
    stand test asking 100%: 2.77 V (cap 2.77 V)
    corrupt cap 0%: full twist 1.96 V (treated as the 30% minimum, 1.96 V)
+22. LIFT (HOLD mode): full twist from rolling, the dash meters the climb to the HOLD angle (bike fitted to ride 71 + variants)
+   target 8, cutoff 20:   HOLD today: peak / max rise      LIFT: peak / max rise / hold +/-
+   ride71 fit          15 deg    62 deg/s         14 deg    35 deg/s   3.6   climb peak  7.8
+   motor -20%          13 deg    36 deg/s         10 deg    16 deg/s   2.0   climb peak  5.2
+   motor +20%          47 deg    94 deg/s         11 deg    47 deg/s   2.1   climb peak 10.7
+   lag 0.20s            FLIPS   158 deg/s         13 deg    42 deg/s   3.3   climb peak  9.3
+   bal 28               FLIPS   177 deg/s         11 deg    43 deg/s   1.7   climb peak 10.4
+   bal 38              12 deg    49 deg/s          9 deg    24 deg/s   0.4   climb peak  5.6
+   target 12, cutoff 20:   HOLD today: peak / max rise      LIFT: peak / max rise / hold +/-
+   ride71 fit          19 deg    62 deg/s         18 deg    39 deg/s   4.8   climb peak 13.5
+   motor -20%          19 deg    37 deg/s         19 deg    24 deg/s   3.7   climb peak 10.0
+   motor +20%          31 deg    82 deg/s         17 deg    54 deg/s   3.6   climb peak 16.3
+   lag 0.20s            FLIPS   169 deg/s         21 deg    60 deg/s   5.0   climb peak 13.5
+   bal 28               FLIPS   176 deg/s         20 deg    51 deg/s   5.6   climb peak 17.1
+   bal 38              18 deg    49 deg/s         16 deg    28 deg/s   2.5   climb peak 10.8
+   target 15, cutoff 20:   HOLD today: peak / max rise      LIFT: peak / max rise / hold +/-
+   ride71 fit           FLIPS   148 deg/s         20 deg    39 deg/s   3.5   climb peak 18.0
+   motor -20%          20 deg    49 deg/s         21 deg    32 deg/s   3.3   climb peak 13.3
+   motor +20%           FLIPS   198 deg/s         19 deg    55 deg/s   2.8   climb peak 18.1
+   lag 0.20s            FLIPS   215 deg/s         25 deg    50 deg/s   5.9   climb peak 15.5
+   bal 28               FLIPS   214 deg/s         21 deg    52 deg/s   3.9   climb peak 19.1
+   bal 38              19 deg    64 deg/s         19 deg    28 deg/s   2.6   climb peak 14.5
+   part twist (3.6 V = 81%, lifts the front): without LIFT peak 19.1, with LIFT peak 19.1 (must match)
+   climbing at 6 deg: yes; rider rolls off -> out 0.85 V, climb off
 7. Random torture: 200k steps, output must never exceed the rider's own request
    above the rider's power cap (random caps 30-100%): 0
    violations while relay on: 0

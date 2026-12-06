@@ -158,6 +158,15 @@ static volatile uint16_t dacIdleCodeCache = 0;   // idle DAC code, refreshed by 
 // ---- HOLD mode (wheelie hold): PID on the frame angle, rider's throttle is always the ceiling ----
 #define HOLD_ENGAGE_BELOW   9.0f    // controller takes over this many degrees below the target
 #define HOLD_EXIT_DEG       4.0f    // front back under this = landed: hand control back
+#define LIFT_REQ            0.90f   // LIFT (HOLD mode): a twist above this = "bring it up"; less rides normally
+#define LIFT_START_DEG      1.0f    // under this the rider's full power breaks the front loose; the climb is controlled from here (sim grid 2026-12-05: 2 deg let the punch carry 3 sims over)
+#define LIFT_MAX_DPS        25.0f   // climb speed far from the target...
+#define LIFT_K              3.0f    // ...slowing by this many deg/s per degree still to go...
+#define LIFT_MIN_DPS        6.0f    // ...but never slower than this (it has to arrive)
+#define LIFT_KR             0.020f  // power fraction per deg/s the climb is behind (+) / ahead (-) of that schedule
+#define LIFT_KI             0.010f  // the climb's base power learns what this bike needs (per deg/s per s)
+#define LIFT_BASE           0.60f   // first guess of the base power when the climb starts
+#define LIFT_HANDOVER_DEG   1.0f    // this close to the target, the HOLD balance takes over (base power carried over)
 #define HOLD_EXIT_REQ       0.12f   // rider throttle under 12% = rolled off: hand control back instantly
 #define HOLD_KP             0.020f  // power fraction per degree below target
 #define HOLD_KD             0.015f  // power fraction per deg/s (rising fast = less power, falling = more)
@@ -186,6 +195,8 @@ volatile bool govRateFromGyro = false;                       // the rate above c
 uint8_t govMode = GOV_MODE_LIMIT;      // LIMIT = ceiling + cut (classic) / HOLD = balance the wheelie at holdTargetDeg
 float   holdTargetDeg = 15.0f;         // HOLD mode target angle (rider-adjustable on the GOVERNOR page)
 bool    holdActive = false;
+bool    liftOn = false;                    // LIFT (wheelie page, HOLD mode): the dash meters the climb to the HOLD angle. RAM only, OFF at boot
+volatile bool liftClimbing = false;        // LIFT climb in progress (display / log)
 bool    ceilingCut = false;            // GOV_CEILING_DEG ceiling currently cutting (log / display)            // HOLD controller currently balancing (for log / display)
 #define THROTTLE_FAULT_HI_V 4.85f                // above a hall throttle's ~4.2-4.4 V max: signal pulled toward 5 V
 #define THROTTLE_ADC_CEIL_V 3.00f                // ESP32-S3 ADC at 11 dB tops out ~3.1 V: at/near this the reading
@@ -1849,12 +1860,29 @@ void readThrottleAndDriveDAC(float relativePitch) {
             float tgt = fminf(holdTargetDeg, targetPitchCut - 3.0f);
             float engage = fmaxf(tgt - HOLD_ENGAGE_BELOW, 3.0f);
             govPredicted = rel + fmaxf(0.0f, rateF) * HOLD_CUT_LEAD_S;
+            // LIFT: with a near-full twist, take over as soon as the front is 2 deg up and meter the climb
+            static bool liftClimb = false;
+            if (!holdActive && liftOn && reqFrac >= LIFT_REQ && rel >= LIFT_START_DEG && rel < tgt - LIFT_HANDOVER_DEG) {
+                holdActive = true; liftClimb = true; holdI = LIFT_BASE; holdLandRamp = false;
+            }
             if (!holdActive && rel >= engage && reqFrac >= HOLD_EXIT_REQ) { holdActive = true; holdI = HOLD_BASE; }
             if (holdActive && reqFrac < HOLD_EXIT_REQ) { holdActive = false; holdLandRamp = false; }   // rolled off: instant re-pop
-            if (holdActive && rel < HOLD_EXIT_DEG) { holdActive = false; holdLandRamp = true; }       // landed with it held: soft return
+            float exitDeg = liftClimb ? LIFT_START_DEG - 1.0f : HOLD_EXIT_DEG;                         // a climb starts under HOLD_EXIT_DEG
+            if (holdActive && rel < exitDeg) { holdActive = false; holdLandRamp = true; }             // landed with it held: soft return
+            if (!holdActive || !liftOn) liftClimb = false;
+            if (liftClimb && rel >= tgt - LIFT_HANDOVER_DEG) liftClimb = false;                       // arrived: HOLD balances from here
+            liftClimbing = liftClimb;
             if (govPredicted >= targetPitchCut) {
                 finalOutputVoltage = dacIdleVolts();                                   // hard cut, always
                 holdI = fmaxf(HOLD_I_MIN, holdI - 0.5f * dtg);
+            } else if (holdActive && liftClimb) {
+                // climb speed wanted: fast far from the target, slowing as it gets close
+                float rStar = constrain(LIFT_K * (tgt - rel), LIFT_MIN_DPS, LIFT_MAX_DPS);
+                float e = rStar - rateF;                                                // + = climbing too slowly
+                if (dtg > 0.0f && dtg < 0.1f) holdI = constrain(holdI + LIFT_KI * e * dtg, HOLD_I_MIN, HOLD_I_MAX);
+                float u = constrain(holdI + LIFT_KR * e, 0.0f, 1.0f);
+                float out = (u < 0.02f) ? dacIdleVolts() : thStart + u * span;
+                finalOutputVoltage = fminf(out, request);                              // never more than the hand asks
             } else if (holdActive) {
                 float err = tgt - rel;
                 if (dtg > 0.0f && dtg < 0.1f) holdI = constrain(holdI + HOLD_KI * err * dtg, HOLD_I_MIN, HOLD_I_MAX);
@@ -2979,11 +3007,20 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             else { editCtrlTemp = targetCtrlTemp; editMtrTemp = targetMtrTemp; currentWindow = WIN_TEMP_TUNE; return; }
         }
     } else if (currentWindow == WIN_WHEELIE) {
+        if (tx == 250 && ty == 170) {                                   // LIFT on / off (HOLD mode only, RAM only)
+            tapRequireLift = true;
+            if (govMode != GOV_MODE_HOLD) { toast("LIFT WORKS IN HOLD MODE"); return; }
+            liftOn = !liftOn;
+            eventLog("LIFT: %s (HOLD %.0f deg, cutoff %.0f deg)", liftOn ? "ON" : "OFF", holdTargetDeg, targetPitchCut);
+            toast(liftOn ? "LIFT ON: ROLL, THEN TWIST FULLY - DASH BRINGS IT UP. ROLL OFF = DOWN" : "LIFT OFF");
+            return;
+        }
         if (tx >= 240 && tx <= 260 && ty >= 10 && ty <= 70) {           // MODE / HOLD - / HOLD +
             tapRequireLift = true;
             if (ty < 30) {
                 if (standAutoRunning()) { toast("STOP THE TEST FIRST"); return; }
                 govMode = govMode == GOV_MODE_HOLD ? GOV_MODE_LIMIT : GOV_MODE_HOLD;   // (OBSERVE mode parked for later)
+                if (govMode != GOV_MODE_HOLD && liftOn) { liftOn = false; eventLog("LIFT: OFF (left HOLD mode)"); }
                 eventLog("GOV MODE: %s (hold target %.0f deg, cutoff %.0f deg)", govMode == GOV_MODE_HOLD ? "HOLD" : "LIMIT", holdTargetDeg, targetPitchCut);
                 toastMessage = govMode == GOV_MODE_HOLD ? "WHEELIE HOLD" : "LIMIT MODE";
             } else if (govMode == GOV_MODE_HOLD) {

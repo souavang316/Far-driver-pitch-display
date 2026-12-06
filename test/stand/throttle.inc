@@ -125,12 +125,29 @@ void readThrottleAndDriveDAC(float relativePitch) {
             float tgt = fminf(holdTargetDeg, targetPitchCut - 3.0f);
             float engage = fmaxf(tgt - HOLD_ENGAGE_BELOW, 3.0f);
             govPredicted = rel + fmaxf(0.0f, rateF) * HOLD_CUT_LEAD_S;
+            // LIFT: with a near-full twist, take over as soon as the front is 2 deg up and meter the climb
+            static bool liftClimb = false;
+            if (!holdActive && liftOn && reqFrac >= LIFT_REQ && rel >= LIFT_START_DEG && rel < tgt - LIFT_HANDOVER_DEG) {
+                holdActive = true; liftClimb = true; holdI = LIFT_BASE; holdLandRamp = false;
+            }
             if (!holdActive && rel >= engage && reqFrac >= HOLD_EXIT_REQ) { holdActive = true; holdI = HOLD_BASE; }
             if (holdActive && reqFrac < HOLD_EXIT_REQ) { holdActive = false; holdLandRamp = false; }   // rolled off: instant re-pop
-            if (holdActive && rel < HOLD_EXIT_DEG) { holdActive = false; holdLandRamp = true; }       // landed with it held: soft return
+            float exitDeg = liftClimb ? LIFT_START_DEG - 1.0f : HOLD_EXIT_DEG;                         // a climb starts under HOLD_EXIT_DEG
+            if (holdActive && rel < exitDeg) { holdActive = false; holdLandRamp = true; }             // landed with it held: soft return
+            if (!holdActive || !liftOn) liftClimb = false;
+            if (liftClimb && rel >= tgt - LIFT_HANDOVER_DEG) liftClimb = false;                       // arrived: HOLD balances from here
+            liftClimbing = liftClimb;
             if (govPredicted >= targetPitchCut) {
                 finalOutputVoltage = dacIdleVolts();                                   // hard cut, always
                 holdI = fmaxf(HOLD_I_MIN, holdI - 0.5f * dtg);
+            } else if (holdActive && liftClimb) {
+                // climb speed wanted: fast far from the target, slowing as it gets close
+                float rStar = constrain(LIFT_K * (tgt - rel), LIFT_MIN_DPS, LIFT_MAX_DPS);
+                float e = rStar - rateF;                                                // + = climbing too slowly
+                if (dtg > 0.0f && dtg < 0.1f) holdI = constrain(holdI + LIFT_KI * e * dtg, HOLD_I_MIN, HOLD_I_MAX);
+                float u = constrain(holdI + LIFT_KR * e, 0.0f, 1.0f);
+                float out = (u < 0.02f) ? dacIdleVolts() : thStart + u * span;
+                finalOutputVoltage = fminf(out, request);                              // never more than the hand asks
             } else if (holdActive) {
                 float err = tgt - rel;
                 if (dtg > 0.0f && dtg < 0.1f) holdI = constrain(holdI + HOLD_KI * err * dtg, HOLD_I_MIN, HOLD_I_MAX);
