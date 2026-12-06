@@ -166,7 +166,46 @@ static volatile uint16_t dacIdleCodeCache = 0;   // idle DAC code, refreshed by 
 #define HOLD_I_MIN          0.05f
 #define HOLD_I_MAX          0.85f
 #define HOLD_CUT_LEAD_S     0.15f   // hard cut if angle + rate*this reaches the cutoff
-#define GOV_CEILING_DEG     22.0f   // absolute ceiling (was 45, 35, 25). 2026-12-04: rider asked for 22 until the balance point
+// HOLD speed limit (2026-12-05). Holding a wheelie below the balance point (~28 deg with the rider,
+// ride 71) needs ~0.3 g of constant acceleration, so a held wheelie gains ~6 mph every second (ride 71:
+// 4-5 mph at the twist, 11-14 mph when the rider let go). The rider's HOLD speed limit ends a held
+// wheelie at that speed by walking the target down to the ground (controlled let-down), never by a cut.
+// (A soft launch - throttle ramp until the first peak - was tried in the sim on a plant fitted to ride 71 and dropped:
+//  the front leaves at ~60 deg/s whatever the ramp, because gravity's hold weakens as it rises; ramps slow enough to
+//  matter (1.5-2 s) lowered the first peak only 15 -> 12 deg and burned the speed budget on the ground.)
+#define HOLD_LATCH_MIN_DEG  5.0f    // let-down from a real lift (peak >= this; a road bump is less): idle until rolled off
+#define HOLD_LETDOWN_DPS    8.0f    // let-down: target walks down this fast (12 -> 3 deg in ~1.1 s)
+#define HOLD_LETDOWN_END    0.0f    // ...to here
+#define HOLD_LETDOWN_EXIT   1.0f    // let-down stays in control down to this (HOLD_EXIT_DEG's last 4 deg free-fall at idle hit at 60-90 deg/s)
+#define HOLD_LETDOWN_KD     0.05f   // let-down only: extra power per deg/s of falling faster than HOLD_LETDOWN_DPS
+                                    // (each degree lower needs ~0.02 more power on this bike - ride 71 fit - which the
+ // ---- regen assist: a rate limit that tightens as the front nears the target ----
+#define REGEN_LEAD_S      0.25f   // measured regen onset (AUTO TEST pulses)
+#define REGEN_MIN_ON_MS   200     // a pulse shorter than the onset does nothing
+#define REGEN_MIN_OFF_MS  250     // let drive come back before the next pulse
+#define REGEN_MIN_DEG     6.0f    // only once the front is really up
+#define REGEN_APPROACH_K  3.0f    // allowed rise rate (deg/s) per degree of room left
+
+static bool regenPulse(float rel, float rateF, float target, uint32_t now) {
+    static uint32_t onUntil = 0, offUntil = 0;
+    if (now < onUntil)  return true;                    // finish the pulse
+    if (now < offUntil) return false;                   // recovery window
+    if (rel < REGEN_MIN_DEG || rateF <= GOV_LEAD_FREE_DPS) return false;
+    float allowed = fmaxf(REGEN_APPROACH_K * (target - rel), 0.0f);
+    float pred    = rel + rateF * REGEN_LEAD_S;
+    if (rateF > allowed || pred >= target) {
+        onUntil  = now + REGEN_MIN_ON_MS;
+        offUntil = onUntil + REGEN_MIN_OFF_MS;
+        return true;
+    }
+    return false;
+}
+                                    //  P term alone would take away: without this the front dropped at ~60 deg/s)
+#define HOLD_SPEED_STALE_MS 700     // speed older than this = unknown (controller sends rpm every 150-250 ms)
+#define HOLD_NOSPEED_MS     1000    // no speed: let down after this long held (~9 mph at 6 mph/s from a 4 mph pop)
+#define HOLD_MPH_MIN        5
+#define HOLD_MPH_MAX        15
+#define GOV_CEILING_DEG     30.0f   // absolute ceiling (was 45, 35, 25). 2026-12-04: rider asked for 22 until the balance point
                                     // is measured. Pop 219 (12.7 deg HOLD gained 4 mph/s, rider sat back) suggests balance ~25 deg
 static_assert(CUT_MAX <= GOV_CEILING_DEG - 5.0f, "cutoff range must stay 5 deg under the ceiling");
 static_assert(HOLD_MAX_DEG <= CUT_MAX - 3.0f, "HOLD target range must stay 3 deg under the cutoff");
@@ -187,6 +226,12 @@ volatile bool govRateFromGyro = false;                       // the rate above c
 uint8_t govMode = GOV_MODE_LIMIT;      // LIMIT = ceiling + cut (classic) / HOLD = balance the wheelie at holdTargetDeg
 float   holdTargetDeg = 15.0f;         // HOLD mode target angle (rider-adjustable on the GOVERNOR page)
 bool    holdActive = false;
+uint8_t holdMaxMph = 10;               // HOLD speed limit, per rider (0 = off). Owner chose 10 (2026-12-05); NEW riders start at 9
+volatile float    holdMphNow = NAN;    // road speed for the HOLD limit, published by loop() (NAN = none)
+volatile uint32_t holdMphMs  = 0;      // when that speed was measured
+volatile bool     holdLetDown = false; // HOLD letting the front down (speed limit) - display / log
+volatile uint8_t  holdLetDownMsg = 0;  // throttle task -> loop(): 1 = let-down started (speed), 2 = started (no speed)
+volatile float    holdLetDownMph = 0, holdLetDownDeg = 0;
 bool    ceilingCut = false;            // GOV_CEILING_DEG ceiling currently cutting (log / display)            // HOLD controller currently balancing (for log / display)
 #define THROTTLE_FAULT_HI_V 4.85f                // above a hall throttle's ~4.2-4.4 V max: signal pulled toward 5 V
 #define THROTTLE_ADC_CEIL_V 3.00f                // ESP32-S3 ADC at 11 dB tops out ~3.1 V: at/near this the reading
@@ -244,7 +289,7 @@ static bool isPage(ActiveWindow w) {
     switch (w) {
         case WIN_DASHBOARD: case WIN_SIMPLE: case WIN_WHEELIE: case WIN_TRAINER: case WIN_ENERGY:
         case WIN_TRIP: case WIN_MUSIC: case WIN_LINK: case WIN_SOUND: case WIN_FD_SETTINGS: case WIN_SETTINGS:
-        case WIN_SDCARD: case WIN_PROFILES: case WIN_RIDERS:
+        case WIN_SDCARD: case WIN_PROFILES: case WIN_RIDERS: case WIN_TESTS:
             return true;
         default: return false;
     }
@@ -1092,6 +1137,12 @@ bool          cutDirty   = false;
 unsigned long cutDirtyAt = 0;
 
 // ---------------- RIDERS (2026-12-04) ----------------
+// HOLD target: HOLD_MIN..HOLD_MAX and at least 3 deg under the cutoff. Below an 8 deg cutoff that range is
+// empty and cut-3 wins (that's what the governor targets anyway: fminf(holdTargetDeg, cut - 3)). Same answer
+// if applied twice, so the live value, the "gov" keys and the rider slot always agree.
+static float holdClamp(float hold, float cut) {
+    return fminf(fmaxf(hold, HOLD_MIN_DEG), fminf(HOLD_MAX_DEG, cut - 3.0f));
+}
 // Each rider has a name, a max power and their own governor settings (on/off, LIMIT/HOLD, cutoff,
 // HOLD angle). The dash starts with whoever rode last; RIDERS (settings hub) switches. Any governor
 // change made on the GOVERNOR page is saved into the selected rider (savePitchCut).
@@ -1104,7 +1155,7 @@ char    riderName[RIDER_N][RIDER_NAME_LEN];
 uint8_t riderPct[RIDER_N];
 uint8_t riderCur = 0;
 volatile uint8_t riderPowerPct = 100;
-struct RiderGov { float cut, hold; bool on; uint8_t mode; };
+struct RiderGov { float cut, hold; bool on; uint8_t mode; uint8_t mph; };   // mph: HOLD speed limit, 0 = off
 static RiderGov riderGov[RIDER_N];
 static bool ridersReady = false;           // slots loaded: savePitchCut may write the selected one
 static void riderClamp(int i) {
@@ -1112,8 +1163,9 @@ static void riderClamp(int i) {
     if (!isfinite(g.cut)) g.cut = 12.0f;
     if (!isfinite(g.hold)) g.hold = 9.0f;
     g.cut  = constrain(g.cut, CUT_MIN, CUT_MAX);
-    g.hold = constrain(g.hold, HOLD_MIN_DEG, fminf(HOLD_MAX_DEG, g.cut - 3.0f));
+    g.hold = holdClamp(g.hold, g.cut);
     g.mode = g.mode == GOV_MODE_HOLD ? GOV_MODE_HOLD : GOV_MODE_LIMIT;
+    if (g.mph) g.mph = (uint8_t)constrain((int)g.mph, HOLD_MPH_MIN, HOLD_MPH_MAX);
     riderPct[i] = (uint8_t)constrain((int)riderPct[i], RIDER_PWR_MIN, 100);
     if (!profNameOk(riderName[i])) { if (i == 0) snprintf(riderName[i], RIDER_NAME_LEN, "DEFAULT"); else snprintf(riderName[i], RIDER_NAME_LEN, "RIDER-%d", i + 1); }
 }
@@ -1121,7 +1173,7 @@ static void riderClamp(int i) {
 static void riderDefaults(int i) {
     snprintf(riderName[i], RIDER_NAME_LEN, "RIDER-%d", i + 1);
     riderPct[i] = 60;
-    riderGov[i] = { 12.0f, 9.0f, true, (uint8_t)GOV_MODE_LIMIT };
+    riderGov[i] = { 12.0f, 9.0f, true, (uint8_t)GOV_MODE_LIMIT, 9 };
 }
 static void riderSaveSlot(int i) {
     char k[4] = { 0, (char)('0' + i), 0, 0 };
@@ -1132,6 +1184,7 @@ static void riderSaveSlot(int i) {
     k[0] = 'h'; prefs.putFloat(k, riderGov[i].hold);
     k[0] = 'e'; prefs.putBool(k, riderGov[i].on);
     k[0] = 'm'; prefs.putUChar(k, riderGov[i].mode);
+    k[0] = 's'; prefs.putUChar(k, riderGov[i].mph);
     prefs.putUChar("cur", riderCur);
     prefs.end();
 }
@@ -1139,6 +1192,7 @@ void riderGovSummary(int i, char* out, int n) {
     if (i < 0 || i >= RIDER_N) { if (n) out[0] = 0; return; }
     const RiderGov& g = riderGov[i];
     if (!g.on) snprintf(out, n, "GOV OFF");
+    else if (g.mode == GOV_MODE_HOLD && g.mph) snprintf(out, n, "HOLD %.0f/%.0f %uMPH", g.hold, g.cut, (unsigned)g.mph);
     else if (g.mode == GOV_MODE_HOLD) snprintf(out, n, "HOLD %.0f/%.0f", g.hold, g.cut);
     else snprintf(out, n, "LIMIT %.0f", g.cut);
 }
@@ -1146,20 +1200,23 @@ void riderGovSummary(int i, char* out, int n) {
 static void riderApply(int i) {
     riderCur = (uint8_t)i;
     const RiderGov& g = riderGov[i];
-    targetPitchCut = g.cut; holdTargetDeg = g.hold; wheelieGovEnabled = g.on; govMode = g.mode;
+    targetPitchCut = g.cut; holdTargetDeg = g.hold; wheelieGovEnabled = g.on; govMode = g.mode; holdMaxMph = g.mph;
     editPitchCut = targetPitchCut; editGovEnabled = wheelieGovEnabled;
     riderPowerPct = riderPct[i];
 }
 
 void savePitchCut() {
+    // HOLD stays 3 deg under the cutoff (the governor already uses the lower one): keep the shown and saved value in step
+    holdTargetDeg = holdClamp(holdTargetDeg, targetPitchCut);
     prefs.begin("gov", false);
     prefs.putFloat("cut_ang", targetPitchCut);
     prefs.putBool("enabled", wheelieGovEnabled);
     prefs.putUChar("mode", govMode);
     prefs.putFloat("hold_deg", holdTargetDeg);
+    prefs.putUChar("hold_mph", holdMaxMph);
     prefs.end();
     if (ridersReady && riderCur < RIDER_N) {        // the selected rider keeps these governor settings
-        riderGov[riderCur] = { targetPitchCut, holdTargetDeg, wheelieGovEnabled, govMode };
+        riderGov[riderCur] = { targetPitchCut, holdTargetDeg, wheelieGovEnabled, govMode, holdMaxMph };
         riderClamp(riderCur); riderSaveSlot(riderCur);
     }
 }
@@ -1171,8 +1228,8 @@ static void ridersLoad() {
     char k[4] = { 0, 0, 0, 0 };
     for (int i = 0; i < RIDER_N; i++) {
         k[1] = (char)('0' + i);
-        RiderGov d = (i == 0) ? RiderGov{ targetPitchCut, holdTargetDeg, wheelieGovEnabled, govMode }
-                              : RiderGov{ 12.0f, 9.0f, true, (uint8_t)GOV_MODE_LIMIT };
+        RiderGov d = (i == 0) ? RiderGov{ targetPitchCut, holdTargetDeg, wheelieGovEnabled, govMode, holdMaxMph }
+                              : RiderGov{ 12.0f, 9.0f, true, (uint8_t)GOV_MODE_LIMIT, 9 };
         char dn[RIDER_NAME_LEN]; if (i == 0) snprintf(dn, sizeof(dn), "DEFAULT"); else snprintf(dn, sizeof(dn), "RIDER-%d", i + 1);
         k[0] = 'n'; String nm = prefs.getString(k, dn); snprintf(riderName[i], RIDER_NAME_LEN, "%s", nm.c_str());
         k[0] = 'p'; riderPct[i] = prefs.getUChar(k, i == 0 ? 100 : 60);
@@ -1180,6 +1237,7 @@ static void ridersLoad() {
         k[0] = 'h'; riderGov[i].hold = prefs.getFloat(k, d.hold);
         k[0] = 'e'; riderGov[i].on   = prefs.getBool(k, d.on);
         k[0] = 'm'; riderGov[i].mode = prefs.getUChar(k, d.mode);
+        k[0] = 's'; riderGov[i].mph  = prefs.getUChar(k, d.mph);
         riderClamp(i);
     }
     riderCur = prefs.getUChar("cur", 0) % RIDER_N;
@@ -1199,11 +1257,13 @@ static const char* riderSelect(int i) {
     static char m[48];
     if (i < 0 || i >= RIDER_N) return "";
     if (const char* why = riderBlocked()) return why;
+    if (cutDirty) { cutDirty = false; savePitchCut(); }   // a cutoff nudge still waiting to save belongs to the OLD rider
+    bool other = i != riderCur;
     riderApply(i);
     savePitchCut();                                 // live governor + "gov" keys follow the rider; saves cur too
-    if (throttleBypass && riderPowerPct < 100) {    // the cap can't act on the stock path
+    if (throttleBypass && (other || riderPowerPct < 100)) {   // a new rider gets their own governor; a cap can't act on the stock path
         throttleBypass = false; guardLatch = true;
-        eventLog("BYPASS: off (rider %s has a %u%% power cap) - idle until the throttle is released", riderName[i], (unsigned)riderPowerPct);
+        eventLog("BYPASS: off (rider %s, %u%% power, uses their own governor settings) - idle until the throttle is released", riderName[i], (unsigned)riderPowerPct);
     }
     char gs[24]; riderGovSummary(i, gs, sizeof(gs));
     eventLog("RIDER: %s selected (%u%% power, %s)", riderName[i], (unsigned)riderPowerPct, gs);
@@ -1222,6 +1282,7 @@ static const char* riderNew(int i) {
     }
     armIdx = -1;
     char old[RIDER_NAME_LEN]; snprintf(old, sizeof(old), "%s", riderName[i]);
+    if (i == riderCur && cutDirty) { cutDirty = false; savePitchCut(); }
     riderDefaults(i);
     if (i == riderCur) {
         riderApply(i); savePitchCut();                          // live governor + cap follow at once
@@ -1230,7 +1291,7 @@ static const char* riderNew(int i) {
             eventLog("BYPASS: off (rider reset to %u%% power) - idle until the throttle is released", (unsigned)riderPowerPct);
         }
     } else riderSaveSlot(i);
-    eventLog("RIDER: %s reset to NEW rider defaults (60%% power, governor ON, LIMIT 12 deg)", old);
+    eventLog("RIDER: %s reset to NEW rider defaults (60%% power, governor ON, LIMIT 12 deg, HOLD limit 9 mph)", old);
     return nullptr;                                             // caller opens the keyboard
 }
 static const char* riderNudge(int i, int d) {
@@ -1836,26 +1897,54 @@ void readThrottleAndDriveDAC(float relativePitch) {
         float request = finalOutputVoltage;
         static float holdI = HOLD_BASE;
         static bool holdLandRamp = false;
+        static bool letDown = false, speedLatch = false;
+        static float letTgt = 0.0f, holdPeak = 0.0f;
+        static uint32_t heldSince = 0;
         if (wheelieGovEnabled && govMode == GOV_MODE_HOLD) {
             // ---------------- WHEELIE HOLD ----------------
             // Below (target - 9): rider has full, instant throttle to pop it up (only a hard cut at the cutoff).
             // Above it: a PID balances the front at holdTargetDeg - rising = ease off, sinking = power back NOW.
             // Rider's throttle is the ceiling; rolling off always hands control straight back.
+            // Speed limit: at the rider's HOLD mph the target walks down to the ground (let-down). After a
+            // let-down from a real wheelie the throttle stays at idle until the rider rolls off: power coming
+            // back with the throttle pinned would pop it again (sim: back up to 12-25 deg).
             float rel = relativePitch, span = fmaxf(thEnd - thStart, 0.1f);
             float reqFrac = (request <= thStart) ? 0.0f : constrain((request - thStart) / span, 0.0f, 1.0f);
             float tgt = fminf(holdTargetDeg, targetPitchCut - 3.0f);
             float engage = fmaxf(tgt - HOLD_ENGAGE_BELOW, 3.0f);
             govPredicted = rel + fmaxf(0.0f, rateF) * HOLD_CUT_LEAD_S;
-            if (!holdActive && rel >= engage && reqFrac >= HOLD_EXIT_REQ) { holdActive = true; holdI = HOLD_BASE; }
-            if (holdActive && reqFrac < HOLD_EXIT_REQ) { holdActive = false; holdLandRamp = false; }   // rolled off: instant re-pop
-            if (holdActive && rel < HOLD_EXIT_DEG) { holdActive = false; holdLandRamp = true; }       // landed with it held: soft return
-            if (govPredicted >= targetPitchCut) {
+            if (reqFrac < HOLD_EXIT_REQ) speedLatch = false;                                         // rolled off: a new pop is allowed
+            if (!holdActive && !speedLatch && rel >= engage && reqFrac >= HOLD_EXIT_REQ) {
+                holdActive = true; holdI = HOLD_BASE; letDown = false; heldSince = tnow; holdPeak = rel;
+            }
+            if (holdActive && rel > holdPeak) holdPeak = rel;
+            if (holdActive && reqFrac < HOLD_EXIT_REQ) { holdActive = false; holdLandRamp = false; letDown = false; }   // rolled off: instant re-pop
+            if (holdActive && rel < (letDown ? HOLD_LETDOWN_EXIT : HOLD_EXIT_DEG)) {                 // landed with it held
+                holdActive = false; holdLandRamp = true;                                               // soft return
+                if (letDown && holdPeak >= HOLD_LATCH_MIN_DEG) { speedLatch = true; holdLandRamp = false; }   // idle until rolled off (a bump at speed is not latched)
+                letDown = false;
+            }
+            if (holdActive && !letDown && holdMaxMph) {                                               // HOLD speed limit
+                float mph = holdMphNow;
+                bool spdOk = isfinite(mph) && (int32_t)(tnow - holdMphMs) < HOLD_SPEED_STALE_MS;   // signed: loop() runs on the other core and may be a few ms ahead
+                bool hit = spdOk ? mph >= (float)holdMaxMph : (tnow - heldSince) > HOLD_NOSPEED_MS;
+                if (hit) {
+                    letDown = true; letTgt = fminf(tgt, rel);
+                    holdLetDownMph = spdOk ? mph : NAN; holdLetDownDeg = rel; holdLetDownMsg = spdOk ? 1 : 2;
+                }
+            }
+            if (letDown && dtg > 0.0f && dtg < 0.1f) letTgt = fmaxf(HOLD_LETDOWN_END, letTgt - HOLD_LETDOWN_DPS * dtg);
+            holdLetDown = letDown;
+            if (govPredicted >= targetPitchCut || speedLatch) {
                 finalOutputVoltage = dacIdleVolts();                                   // hard cut, always
                 holdI = fmaxf(HOLD_I_MIN, holdI - 0.5f * dtg);
             } else if (holdActive) {
-                float err = tgt - rel;
+                float t = letDown ? letTgt : tgt;
+                float err = t - rel;
                 if (dtg > 0.0f && dtg < 0.1f) holdI = constrain(holdI + HOLD_KI * err * dtg, HOLD_I_MIN, HOLD_I_MAX);
-                float u = constrain(holdI + HOLD_KP * err - HOLD_KD * rateF, 0.0f, 1.0f);
+                float u = holdI + HOLD_KP * err - HOLD_KD * rateF;
+                if (letDown) u += HOLD_LETDOWN_KD * fmaxf(0.0f, -rateF - HOLD_LETDOWN_DPS);   // brake a fall faster than the planned descent
+                u = constrain(u, 0.0f, 1.0f);
                 float out = (u < 0.02f) ? dacIdleVolts() : thStart + u * span;
                 finalOutputVoltage = fminf(out, request);                              // never more than the hand asks
             } else if (holdLandRamp) {                                                // just landed, throttle still open
@@ -1867,7 +1956,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
             }
             govRecovering = false;
         } else if (wheelieGovEnabled) {
-            holdActive = false; holdLandRamp = false;
+            holdActive = false; holdLandRamp = false; letDown = false; speedLatch = false; holdLetDown = false;
             // Look-ahead only once the front is really up: on the ground, bumps/landings make short rate
             // spikes that must not trim power. Trim zone never starts below GOV_ZONE_FLOOR_DEG, so a low
             // cutoff can't eat into normal riding (cut 10 used to trim from 0 deg = always).
@@ -1903,6 +1992,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
             if (finalOutputVoltage >= request - 0.02f) govRecovering = false;       // caught up with the rider
         } else {
             govRecovering = false; holdActive = false; holdLandRamp = false;
+            letDown = false; speedLatch = false; holdLetDown = false;
             govPredicted = relativePitch;
         }
         // ---- 22 DEG CEILING (always on while the dash drives the throttle: GOV ON or OFF, not BYPASS) ----
@@ -2953,37 +3043,16 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             else { editCtrlTemp = targetCtrlTemp; editMtrTemp = targetMtrTemp; currentWindow = WIN_TEMP_TUNE; return; }
         }
     } else if (currentWindow == WIN_WHEELIE) {
-        if (tx == 250 && ty == 100) {                                   // AUTO TEST: start / stop the 6-spin sequence
+        if (tx == 250 && ty == 170) {                                   // HOLD speed limit: 5..15 mph, OFF
             tapRequireLift = true;
-            if (standAutoRunning()) { standAutoStop("stopped by rider"); return; }
-            if (govMode != GOV_MODE_LIMIT) return;
-            if (!angleFresh()) { eventLog("AUTO TEST: refused - no frame-sensor angle"); toast("AUTO TEST: NO FRAME SENSOR ANGLE"); return; }
-            if (throttleBypass || relPitchNow() > STAND_FRONT_UP_DEG) { toast("AUTO TEST: FRONT MUST BE DOWN, NO BYPASS"); return; }
-            if (!fd.commsActive) { eventLog("AUTO TEST: refused - controller link off (no rpm)"); toast("NO CONTROLLER LINK: TURN ON CTRL BT (LINK SCREEN) FIRST"); return; }
-            standAutoStart(0);
-            return;
-        }
-        if (tx == 250 && (ty == 120 || ty == 140 || ty == 160)) {       // GROUND REGEN (120) / GROUND EASE (140) / ANGLE TEST (160): one run per tap
-            tapRequireLift = true;
-            if (standAutoRunning()) { standAutoStop("stopped by rider"); return; }
-            if (govMode != GOV_MODE_LIMIT) return;
-            if (!angleFresh()) { eventLog("GROUND TEST: refused - no frame-sensor angle"); toast("GROUND TEST: NO FRAME SENSOR ANGLE"); return; }
-            if (throttleBypass || relPitchNow() > STAND_FRONT_UP_DEG) { toast("GROUND TEST: FRONT MUST BE DOWN, NO BYPASS"); return; }
-            if (!fd.commsActive) { eventLog("GROUND TEST: refused - controller link off (no rpm)"); toast("NO CONTROLLER LINK: TURN ON CTRL BT (LINK SCREEN) FIRST"); return; }
-            if (fd.motorRPM >= AUTO_STOP_RPM) { toast("GROUND TEST: COME TO A STOP FIRST"); return; }
-            if (!(ty == 160 ? angleTargetRpm() : standSelGndRpmGet())) { eventLog("GROUND TEST: refused - no plausible wheel settings from the controller (%.4f mph/rpm)", fdMphPerRpm());
-                                        toast("GROUND TEST: NO WHEEL SIZE FROM CONTROLLER - CHECK TIRE / RATIO IN THE APP"); return; }
-            standAutoStart(ty == 120 ? 1 : ty == 140 ? 2 : 3);
-            return;
-        }
-        if (tx == 250 && ty == 80) {                                    // STAND TEST: OFF -> 25 -> 50 -> 75 -> OFF (LIMIT mode only)
-            tapRequireLift = true;
-            if (standAutoRunning()) { toast("STOP THE TEST FIRST"); return; }
-            if (govMode != GOV_MODE_LIMIT) return;
-            standPresetIdx = (standPresetIdx + 1) % (sizeof(STAND_PRESETS) / sizeof(STAND_PRESETS[0]));   // selects only - no power until a run
-            { static char m[96]; const StandPreset& P = STAND_PRESETS[standPresetIdx];
-              snprintf(m, sizeof(m), "TEST SPEED: HOLD %u RPM (STAND) / %u MPH = %u RPM (GROUND), MAX %u%% THROTTLE", P.standRpm, P.gndMph, (unsigned)standSelGndRpmGet(), P.pct); toast(m); }
-            return;
+            if (govMode != GOV_MODE_HOLD) return;
+            static const uint8_t SEQ[] = { 5, 6, 7, 8, 9, 10, 11, 12, 15, 0 };
+            int k = 0; while (k < (int)sizeof(SEQ) && SEQ[k] != holdMaxMph) k++;
+            holdMaxMph = SEQ[(k + 1) % sizeof(SEQ)];
+            eventLog("HOLD SPEED LIMIT: %s", holdMaxMph ? String(holdMaxMph).c_str() : "OFF");
+            static char mb[40];
+            if (holdMaxMph) snprintf(mb, sizeof(mb), "HOLD ENDS AT %u MPH", (unsigned)holdMaxMph); else snprintf(mb, sizeof(mb), "HOLD SPEED LIMIT OFF");
+            toastMessage = mb; savePitchCut(); showSaveToast = true; toastTimer = millis(); return;
         }
         if (tx >= 240 && tx <= 260 && ty >= 10 && ty <= 70) {           // MODE / HOLD - / HOLD +
             tapRequireLift = true;
@@ -2994,7 +3063,7 @@ static void handleTapInner(int16_t tx, int16_t ty) {
                 toastMessage = govMode == GOV_MODE_HOLD ? "WHEELIE HOLD" : "LIMIT MODE";
             } else if (govMode == GOV_MODE_HOLD) {
                 float d = (ty < 50) ? -1.0f : 1.0f;
-                holdTargetDeg = constrain(holdTargetDeg + d, HOLD_MIN_DEG, fminf(HOLD_MAX_DEG, targetPitchCut - 3.0f));
+                holdTargetDeg = holdClamp(holdTargetDeg + d, targetPitchCut);
                 static char hb[24]; snprintf(hb, sizeof(hb), "HOLD AT %.0f DEG", holdTargetDeg); toastMessage = hb;
             }
             savePitchCut(); showSaveToast = true; toastTimer = millis(); return;
@@ -3025,6 +3094,44 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             toastMessage = extSeen ? "BIKE LEVEL, THEN TAP" : "NO FRAME SENSOR"; showSaveToast = true; toastTimer = millis(); return;
         }
         if (tx <= 96 && ty >= 114) { toastMessage = zeroAngle(); showSaveToast = true; toastTimer = millis(); return; }
+    } else if (currentWindow == WIN_TESTS) {                           // TESTS page (stand x8, ground, ANGLE TEST)
+        if (tx == 250 && ty == 100) {                                   // AUTO TEST: start / stop the 6-spin sequence
+            tapRequireLift = true;
+            if (standAutoRunning()) { standAutoStop("stopped by rider"); return; }
+            if (govMode != GOV_MODE_LIMIT) { toast("TESTS NEED LIMIT MODE: SET IT ON THE GOVERNOR PAGE"); return; }
+            if (riderPowerPct < 100) { eventLog("TEST: refused - rider %s has a %u%% power cap (test power would be clamped)", riderName[riderCur], (unsigned)riderPowerPct);
+                                       toast("TESTS NEED A 100% POWER RIDER (RIDERS PAGE)"); return; }
+            if (!angleFresh()) { eventLog("AUTO TEST: refused - no frame-sensor angle"); toast("AUTO TEST: NO FRAME SENSOR ANGLE"); return; }
+            if (throttleBypass || relPitchNow() > STAND_FRONT_UP_DEG) { toast("AUTO TEST: FRONT MUST BE DOWN, NO BYPASS"); return; }
+            if (!fd.commsActive) { eventLog("AUTO TEST: refused - controller link off (no rpm)"); toast("NO CONTROLLER LINK: TURN ON CTRL BT (LINK SCREEN) FIRST"); return; }
+            standAutoStart(0);
+            return;
+        }
+        if (tx == 250 && (ty == 120 || ty == 140 || ty == 160)) {       // GROUND REGEN (120) / GROUND EASE (140) / ANGLE TEST (160): one run per tap
+            tapRequireLift = true;
+            if (standAutoRunning()) { standAutoStop("stopped by rider"); return; }
+            if (govMode != GOV_MODE_LIMIT) { toast("TESTS NEED LIMIT MODE: SET IT ON THE GOVERNOR PAGE"); return; }
+            if (riderPowerPct < 100) { eventLog("TEST: refused - rider %s has a %u%% power cap (test power would be clamped)", riderName[riderCur], (unsigned)riderPowerPct);
+                                       toast("TESTS NEED A 100% POWER RIDER (RIDERS PAGE)"); return; }
+            if (!angleFresh()) { eventLog("GROUND TEST: refused - no frame-sensor angle"); toast("GROUND TEST: NO FRAME SENSOR ANGLE"); return; }
+            if (throttleBypass || relPitchNow() > STAND_FRONT_UP_DEG) { toast("GROUND TEST: FRONT MUST BE DOWN, NO BYPASS"); return; }
+            if (!fd.commsActive) { eventLog("GROUND TEST: refused - controller link off (no rpm)"); toast("NO CONTROLLER LINK: TURN ON CTRL BT (LINK SCREEN) FIRST"); return; }
+            if (fd.motorRPM >= AUTO_STOP_RPM) { toast("GROUND TEST: COME TO A STOP FIRST"); return; }
+            if (!(ty == 160 ? angleTargetRpm() : standSelGndRpmGet())) { eventLog("GROUND TEST: refused - no plausible wheel settings from the controller (%.4f mph/rpm)", fdMphPerRpm());
+                                        toast("GROUND TEST: NO WHEEL SIZE FROM CONTROLLER - CHECK TIRE / RATIO IN THE APP"); return; }
+            standAutoStart(ty == 120 ? 1 : ty == 140 ? 2 : 3);
+            return;
+        }
+        if (tx == 250 && ty == 80) {                                    // STAND TEST: OFF -> 25 -> 50 -> 75 -> OFF (LIMIT mode only; selects, no power)
+            tapRequireLift = true;
+            if (standAutoRunning()) { toast("STOP THE TEST FIRST"); return; }
+            if (govMode != GOV_MODE_LIMIT) { toast("TESTS NEED LIMIT MODE: SET IT ON THE GOVERNOR PAGE"); return; }
+            standPresetIdx = (standPresetIdx + 1) % (sizeof(STAND_PRESETS) / sizeof(STAND_PRESETS[0]));   // selects only - no power until a run
+            { static char m[96]; const StandPreset& P = STAND_PRESETS[standPresetIdx];
+              snprintf(m, sizeof(m), "TEST SPEED: HOLD %u RPM (STAND) / %u MPH = %u RPM (GROUND), MAX %u%% THROTTLE", P.standRpm, P.gndMph, (unsigned)standSelGndRpmGet(), P.pct); toast(m); }
+            return;
+        }
+        return;
     } else if (currentWindow == WIN_PITCH_TUNE) {
         if (ty >= 48 && ty <= 100) {
             if (calStep != 0 && tx < 400) return;               // top row is the calibration guide right now
@@ -3486,6 +3593,8 @@ void setup() {
     wheelieGovEnabled = prefs.getBool("enabled", false);
     govMode = prefs.getUChar("mode", GOV_MODE_LIMIT) == GOV_MODE_HOLD ? GOV_MODE_HOLD : GOV_MODE_LIMIT;
     holdTargetDeg = constrain(prefs.getFloat("hold_deg", 15.0f), HOLD_MIN_DEG, HOLD_MAX_DEG);
+    holdMaxMph = prefs.getUChar("hold_mph", 10);
+    if (holdMaxMph) holdMaxMph = constrain((int)holdMaxMph, HOLD_MPH_MIN, HOLD_MPH_MAX);
     currentWindow = WIN_DASHBOARD;   // v1.3: always start on the home dash
     screenMode  = prefs.getUChar("scr_mode", SCR_AUTO) % SCR_MODE_COUNT;
     flipRefSign = prefs.getFloat("scr_ref", 1.0f) < 0 ? -1.0f : 1.0f;
@@ -3502,9 +3611,7 @@ void setup() {
     extCalVer++;
     prefs.end();
     ridersLoad();     // last rider: their governor settings replace the ones above + their power cap
-    {   char gs[24]; riderGovSummary(riderCur, gs, sizeof(gs));
-        eventLog("RIDER: %s at power-up (%u%% power, %s)", riderName[riderCur], (unsigned)riderPowerPct, gs);
-        static char rb[48]; snprintf(rb, sizeof(rb), "RIDER %s: %u%% POWER", riderName[riderCur], (unsigned)riderPowerPct);
+    {   static char rb[48]; snprintf(rb, sizeof(rb), "RIDER %s: %u%% POWER", riderName[riderCur], (unsigned)riderPowerPct);
         toastMessage = rb; showSaveToast = true; toastTimer = millis(); }
 
     prefs.begin("fd_cfg", true);
@@ -3534,6 +3641,8 @@ void setup() {
     rideBegin();             // trip / odometer / trainer / pack settings
     bootStep("clock+ride");
     logBegin();              // microSD ride logger
+    {   char gs[24]; riderGovSummary(riderCur, gs, sizeof(gs));   // after logBegin: earlier lines only reach USB serial
+        eventLog("RIDER: %s at power-up (%u%% power, %s)", riderName[riderCur], (unsigned)riderPowerPct, gs); }
     logNvsStats("BOOT");
     fdParamsMigrate();       // one-time: ~170 parameter keys -> one record (frees the settings memory)
     if (extCalibrated) {
@@ -3680,10 +3789,17 @@ void loop() {
     if (fdWriteTakeStatusChange()) toast(fdWriteStatus());
     { uint8_t md; if (fdRegenTakeRemembered(md)) {                     // REGEN OFF succeeded: keep the old mode for REGEN ON
         Preferences pp; pp.begin("regen", false); pp.putUChar("mode", md); pp.end(); } }
-    if (standAutoRunning() && currentWindow != WIN_WHEELIE) standAutoStop("left the screen");
+    if (standAutoRunning() && currentWindow != WIN_TESTS) standAutoStop("left the screen");
     if (standTestPct && !standAutoRunning()) { standCut = true; standTestPct = 0; guardLatch = true; }   // never armed without a run
     accelTiltTick(millis(), fd.motorRPM, fd.commsActive ? fdMemMs[0xE2] : 0, fdMphPerRpm());
     speedSrcOk = fd.commsActive && fdMphPerRpm() > 0.0f;   // before the sequencer reads it
+    if (speedSrcOk) { holdMphMs = fdMemMs[0xE2]; holdMphNow = fd.vehicleSpeed; } else holdMphNow = NAN;   // HOLD speed limit
+    if (uint8_t m = holdLetDownMsg) {
+        holdLetDownMsg = 0;
+        if (m == 1) eventLog("HOLD SPEED LIMIT: %.1f mph (limit %u) at %.1f deg -> letting the front down", holdLetDownMph, (unsigned)holdMaxMph, holdLetDownDeg);
+        else        eventLog("HOLD SPEED LIMIT: no speed from the controller -> letting the front down after %.1f s held (at %.1f deg)", HOLD_NOSPEED_MS / 1000.0f, holdLetDownDeg);
+        if (audioOk()) audioPlay(SND_GOV_CUT);
+    }
     standAutoTick();
     popTick(relPitchNow());
     if (standTestOffMsg) { standTestOffMsg = false; toast("STAND TEST OFF"); }
