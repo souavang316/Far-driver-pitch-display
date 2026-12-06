@@ -45,11 +45,11 @@ static uint8_t  auGround = 0, auPctRun = 0;          // 0 = stand x6, 1 = ground
 static float    auMphPeak = 0, auMiles = 0, auMilesCut = 0;
 static uint32_t auLastMs = 0;
 enum { RK_COAST = 0, RK_BRAKE = 1, RK_RAMP = 2, RK_DIP = 3 };
-// Stand: 1-3 COAST, 4 RAMP, 5-8 PULSE (regen pulses of 0.25/0.5/1.0/1.5 s). No brake runs: regen is set to come on with THROTTLE RELEASE only;
+// Stand: 1-3 COAST, 4 SOFT (soft cut, then snap = regen), 5-8 PULSE (regen pulses of 0.25/0.5/1.0/1.5 s). No brake runs: regen is set to come on with THROTTLE RELEASE only;
 // squeezing the brake is for stopping, not part of what the governor will use.
 static uint8_t auKind() { return auGround ? (auGround == 2 ? RK_RAMP : RK_COAST)        // ground: 1 REGEN (snap to idle), 2 EASE (3 s ease-off = no regen)
                                           : (auRun <= 3 ? RK_COAST : auRun == 4 ? RK_RAMP : RK_DIP); }
-static const char* auKindName() { static const char* const N[] = { "COAST", "BRAKE", "RAMP", "PULSE" }; static const char* const G[] = { "REGEN", "BRAKE", "EASE", "PULSE" };
+static const char* auKindName() { static const char* const N[] = { "COAST", "BRAKE", "SOFT", "PULSE" }; static const char* const G[] = { "REGEN", "BRAKE", "EASE", "PULSE" };
     return auGround ? G[auKind()] : N[auKind()]; }
 // DIP run: at the target speed the throttle is lifted PART way (75/50/25/0 % of the level that got it
 // there) for 0.6 s each, with full recovery in between, recording the battery current at each level.
@@ -65,6 +65,12 @@ static bool auBrakeRun() { return auKind() == RK_BRAKE; }
 // RAMP run: after reaching the target the throttle is EASED down to zero over TST_RAMPDOWN_MS instead of
 // cut, to see at what throttle level / speed the controller starts regen (battery current goes negative).
 #define TST_RAMPDOWN_MS  3000UL
+// Stand run 4 (SOFT): what the governor's regen catch will do. At the target the throttle drops STRAIGHT
+// to the start point (0 %: no push) and stays there TST_SOFT_HOLD_MS - the "soft cut" every normal
+// governor cut would use with regen mode ON. Expected: no regen. Then it snaps to idle (0.60 V) - the
+// "regen cut". Expected: regen ~0.25 s later. Logs both, so we know the two cuts really differ.
+#define TST_SOFT_HOLD_MS 1500UL
+static float auSoftMinA = 0; static uint16_t auSoftRpm0 = 0; static uint32_t auSnapMs = 0;
 #define TST_REGEN_SEEN_A (-1.0f)  // battery current at or below this = regen is happening
 static float auStartPct = 0;   // throttle at which the wheel started turning (controller start point)
 static float auRampFrom = 0, auRegenPct = -1; static uint16_t auRegenRpm = 0; static uint32_t auRegenMs = 0;
@@ -163,7 +169,9 @@ static void auRecord(bool stopped, float dt, float dec, float ft, float ftAll) {
              auPeakRpm, auMphPeak, auCutRpm, stopped ? 1 : 0, dt, dec, react,
              auGround ? String(ft, 0).c_str() : "", auGround ? String(ftAll, 0).c_str() : "", auIMax, auIMin, auV0, auVMax);
     char rg[48] = "";
-    if (auKind() == RK_RAMP) { if (auRegenMs) snprintf(rg, sizeof(rg), " / regen from %.1f%% at %u rpm", auRegenPct, auRegenRpm); else strcpy(rg, " / no regen seen"); }
+    if (auKind() == RK_RAMP && !auGround) { if (auRegenMs) snprintf(rg, sizeof(rg), " / soft %.1fA regen %s+%.2fs", auSoftMinA, auSnapMs && auRegenMs >= auSnapMs ? "snap" : "SOFT",
+                                                                  ((auSnapMs && auRegenMs >= auSnapMs) ? auRegenMs - auSnapMs : auRegenMs - auCutMs) / 1000.0f); else snprintf(rg, sizeof(rg), " / soft %.1fA no regen", auSoftMinA); }
+    else if (auKind() == RK_RAMP) { if (auRegenMs) snprintf(rg, sizeof(rg), " / regen from %.1f%% at %u rpm", auRegenPct, auRegenRpm); else strcpy(rg, " / no regen seen"); }
     if (auKind() == RK_DIP) snprintf(rg, sizeof(rg), " / pulse rpm/s %.0f %.0f %.0f %.0f", dipDecel[0], dipDecel[1], dipDecel[2], dipDecel[3]);
     if (L0 > 0 && L0 < (int)sizeof(row)) snprintf(row + L0, sizeof(row) - L0, ",%u,%u,%s,%s%s", auTargetRpm, auRefRpm, fr, auCutWhy, rg);
     testLog(TEST_HDR, row);
@@ -195,7 +203,7 @@ const char* standAutoPhase() {
         return P[angPhase];
     }
     switch (auState) { case AU_GRIP: return auArmSince ? "STARTING..." : "HANDS OFF THROTTLE"; case AU_SPIN: return "SPIN";
-        case AU_STOP: return auBrakeRun() ? (BRAKE_OUT_PIN >= 0 ? "BRAKING" : "SQUEEZE BRAKE!") : (auKind() == RK_RAMP && !standCut) ? "EASING OFF"
+        case AU_STOP: return auBrakeRun() ? (BRAKE_OUT_PIN >= 0 ? "BRAKING" : "SQUEEZE BRAKE!") : (auKind() == RK_RAMP && !standCut) ? (auGround ? "EASING OFF" : "SOFT CUT")
                            : (auKind() == RK_DIP && dipIdx < DIP_N) ? "REGEN PULSES" : "COASTING";
         case AU_PAUSE: return "PAUSE"; case AU_SOFT: return "LINK LOST - EASING OFF"; default: return ""; }
 }
@@ -247,7 +255,7 @@ void standAutoStart(uint8_t ground) {
         toast(ground == 2 ? "GROUND EASE: HANDS OFF THROTTLE, HOLD BARS. DASH EASES OFF (NO REGEN). BRAKE = KILL"
                           : "GROUND REGEN: HANDS OFF THROTTLE, HOLD BARS. DASH SNAPS OFF (REGEN). BRAKE = KILL");
     } else {
-        eventLog("AUTO TEST: START max %u%% throttle, %u runs (3 coast, 1 ramp, 4 dip), target %u rpm, Acc/Dec per controller",
+        eventLog("AUTO TEST: START max %u%% throttle, %u runs (3 coast, 1 soft cut + snap, 4 regen pulses), target %u rpm, Acc/Dec per controller",
                  standTestPct, AUTO_RUNS, auTargetRpm, AUTO_SPIN_MS);
         toast("AUTO TEST: WHEEL OFF GROUND. HANDS OFF THE THROTTLE. BRAKE OR STOP = KILL");
     }
@@ -428,6 +436,8 @@ void standAutoTick() {
             auRampFrom = auDrive; auRegenPct = -1; auRegenRpm = 0; auRegenMs = 0;
             if (auKind() == RK_RAMP) auRampFrom = fminf(auDrive, fmaxf(auStartPct - 0.3f, 0.0f));   // EASE: drop to just under the start
             // point first (no push, but still above throttle-low, so no regen), then ease from there to zero
+            if (auKind() == RK_RAMP && !auGround) { auRampFrom = 0; auSoftMinA = fd.lineAmps; auSoftRpm0 = rpm; auSnapMs = 0;   // SOFT: straight to the start point
+                eventLog("AUTO TEST: SOFT CUT: throttle straight to the start point (0%%, no push) at %u rpm, holding %.1f s", rpm, TST_SOFT_HOLD_MS / 1000.0f); }
             standDrivePct = auKind() == RK_RAMP ? auRampFrom : auKind() == RK_DIP ? auDrive : 0;
             dipIdx = 0; dipPhase = 0; dipT0 = now; auLastCtl = now; dipBase = auDrive; dipFrom = auDrive; dipUpMs = 0; for (int k = 0; k < DIP_N; k++) { dipMinA[k] = 0; dipBackA[k] = 0; dipSumA[k] = 0; dipAvgA[k] = 0; dipDecel[k] = 0; dipN[k] = 0; dipRpm0[k] = dipRpm1[k] = 0; }
             standCut = auKind() != RK_RAMP; auState = AU_STOP;             // DIP/PULSE: the first pulse starts now (idle)
@@ -443,6 +453,15 @@ void standAutoTick() {
             uint32_t te = now - auCutMs;
             if (rpm > auTargetRpm * 1.35f) {                           // still speeding up while easing: stop it (this snap gives regen - logged)
                 standDrivePct = 0; standCut = true; eventLog("%s: EASE snapped to idle - speed %u rpm passed 1.35x target while easing (run gets regen)", auGround ? "GROUND TEST" : "AUTO TEST", rpm);
+            } else if (!auGround) {                                    // SOFT: hold at the start point, then snap to idle
+                standDrivePct = 0;
+                if (fd.lineAmps < auSoftMinA) auSoftMinA = fd.lineAmps;
+                if (te >= TST_SOFT_HOLD_MS) {
+                    eventLog("AUTO TEST: SOFT CUT RESULT: %.1f s at the start point: wheel %u -> %u rpm, battery current min %.1f A -> %s",
+                             te / 1000.0f, auSoftRpm0, rpm, auSoftMinA, auSoftMinA <= TST_REGEN_SEEN_A ? "REGEN DURING SOFT CUT (soft cut not usable)" : "no regen (good)");
+                    standCut = true; auSnapMs = now;
+                    eventLog("AUTO TEST: SNAP to idle (regen cut) at %u rpm", rpm);
+                }
             } else if (te >= TST_RAMPDOWN_MS) { standDrivePct = 0; standCut = true; eventLog("AUTO TEST: RAMP throttle reached 0 at %u rpm", rpm); }
             else standDrivePct = auRampFrom * (1.0f - te / (float)TST_RAMPDOWN_MS);
         } else if (auKind() == RK_DIP && dipIdx < DIP_N) {            // REGEN PULSES (what the governor would do)
@@ -493,7 +512,9 @@ void standAutoTick() {
         } else standCut = true;
         if (auKind() == RK_RAMP && !auRegenMs && fd.lineAmps <= TST_REGEN_SEEN_A) {
             auRegenMs = now; auRegenPct = standCut ? 0.0f : standDrivePct; auRegenRpm = rpm;
-            eventLog("AUTO TEST: RAMP regen started: %.1f A at %.1f%% throttle, %u rpm, %.2f s into the ease-off", fd.lineAmps, auRegenPct, rpm, (now - auCutMs) / 1000.0f);
+            if (!auGround && auSnapMs) eventLog("AUTO TEST: SOFT regen started: %.1f A at %u rpm, %.2f s after the snap to idle", fd.lineAmps, rpm, (now - auSnapMs) / 1000.0f);
+            else if (!auGround) eventLog("AUTO TEST: SOFT regen started DURING THE SOFT CUT: %.1f A at %u rpm, %.2f s after the drop", fd.lineAmps, rpm, (now - auCutMs) / 1000.0f);
+            else eventLog("AUTO TEST: RAMP regen started: %.1f A at %.1f%% throttle, %u rpm, %.2f s into the ease-off", fd.lineAmps, auRegenPct, rpm, (now - auCutMs) / 1000.0f);
         }
         if (brk && !auBrakeMs) auBrakeMs = now;
         if (!auRefMs && rpm < auRefRpm && auCutRpm > auRefRpm + 50) auRefMs = now;   // fell through the comparison speed
@@ -517,7 +538,9 @@ void standAutoTick() {
             snprintf(br + bl, sizeof(br) - bl, ", pulses 0.25/0.5/1.0/1.5 s slowing %.0f/%.0f/%.0f/%.0f rpm/s (rpm %u>%u %u>%u %u>%u %u>%u)", dipDecel[0], dipDecel[1], dipDecel[2], dipDecel[3],
                      dipRpm0[0], dipRpm1[0], dipRpm0[1], dipRpm1[1], dipRpm0[2], dipRpm1[2], dipRpm0[3], dipRpm1[3]); }
         if (auKind() == RK_RAMP) { size_t bl = strlen(br);
-            if (auRegenMs) snprintf(br + bl, sizeof(br) - bl, ", regen from %.1f%% thr / %u rpm", auRegenPct, auRegenRpm);
+            if (auRegenMs && !auGround) snprintf(br + bl, sizeof(br) - bl, ", soft cut min %.1f A, regen %s %.2f s / %u rpm", auSoftMinA,
+                                                  auSnapMs && auRegenMs >= auSnapMs ? "after snap" : "DURING SOFT CUT", ((auSnapMs && auRegenMs >= auSnapMs) ? auRegenMs - auSnapMs : auRegenMs - auCutMs) / 1000.0f, auRegenRpm);
+            else if (auRegenMs) snprintf(br + bl, sizeof(br) - bl, ", regen from %.1f%% thr / %u rpm", auRegenPct, auRegenRpm);
             else snprintf(br + bl, sizeof(br) - bl, ", NO REGEN SEEN"); }
         if (auBrakeRun()) { size_t bl = strlen(br); if (auBrakeMs) snprintf(br + bl, sizeof(br) - bl, ", brake seen +%.2f s", (auBrakeMs - auCutMs) / 1000.0f); else snprintf(br + bl, sizeof(br) - bl, ", BRAKE NEVER SEEN"); }
         if (auGround) {

@@ -126,78 +126,80 @@
 
 ALL CHECKS PASSED
 A0. STAND x6 preset 20% -> cut 2000 rpm, hands off the throttle
-   finished 1, longest power burst 7010 ms, power outside SPIN 0 ticks
+   finished 1, longest power burst 5510 ms, power outside SPIN 0 ticks
 A1. STAND x6 preset 20% -> cut 3000 rpm, hands off the throttle
-     [ 110.03s] AUTO TEST: START max 20% throttle, 8 runs (3 coast, 1 ramp, 4 dip), target 3000 rpm, Acc/Dec per controller
+     [ 109.59s] AUTO TEST: START max 20% throttle, 8 runs (3 coast, 1 soft cut + snap, 4 regen pulses), target 3000 rpm, Acc/Dec per controller
      TOAST: AUTO TEST: WHEEL OFF GROUND. HANDS OFF THE THROTTLE. BRAKE OR STOP = KILL
-     [ 112.04s] AUTO TEST: run 1/8 COAST - SPIN (max 20%)
-     [ 114.31s] AUTO TEST: wheel started turning at 4.5% throttle
-     [ 119.93s] AUTO TEST: run 1/8 COAST RESULT: peak 3081 rpm, cut at 3081 rpm (reached 3081 rpm after 4.7 s), stopped in 2.20 s (1400 rpm/s), 1000 rpm -> stop 0.88 s, spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     [ 111.60s] AUTO TEST: run 1/8 COAST - SPIN (max 20%)
+     [ 113.87s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 119.49s] AUTO TEST: run 1/8 COAST RESULT: peak 3081 rpm, cut at 3081 rpm (reached 3081 rpm after 4.7 s), stopped in 2.20 s (1400 rpm/s), 1000 rpm -> stop 0.88 s, spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
      CSV HDR: mode,kind,run,power_pct,acc,dec,brake_cur,max_brake_cur,brake_cfg,regen_curve,peak_rpm,peak_mph,cut_rpm,stopped,stop_s,rpm_per_s,brake_react_s,stop_ft,total_ft,spin_A,regen_peak_A,v_start,v_max,target_rpm,ref_rpm,from_ref_s,cut_reason
      CSV: STAND,COAST,1,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3081,19.1,3081,1,2.20,1400,,,,0.0,-3.0,77.0,77.0,3000,1000,0.88,reached 3081 rpm after 4.7 s
-     [ 123.94s] AUTO TEST: run 2/8 COAST - SPIN (max 20%)
-     [ 126.19s] AUTO TEST: wheel started turning at 4.5% throttle
-     [ 131.81s] AUTO TEST: run 2/8 COAST RESULT: peak 3004 rpm, cut at 3004 rpm (reached 3004 rpm after 4.7 s), stopped in 2.20 s (1365 rpm/s), 1000 rpm -> stop 0.88 s, spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     [ 123.50s] AUTO TEST: run 2/8 COAST - SPIN (max 20%)
+     [ 125.75s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 131.37s] AUTO TEST: run 2/8 COAST RESULT: peak 3004 rpm, cut at 3004 rpm (reached 3004 rpm after 4.7 s), stopped in 2.20 s (1365 rpm/s), 1000 rpm -> stop 0.88 s, spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
      CSV: STAND,COAST,2,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,18.6,3004,1,2.20,1365,,,,0.0,-3.0,77.0,77.0,3000,1000,0.88,reached 3004 rpm after 4.7 s
-     [ 135.82s] AUTO TEST: run 3/8 COAST - SPIN (max 20%)
-     [ 138.07s] AUTO TEST: wheel started turning at 4.5% throttle
-     [ 143.69s] AUTO TEST: run 3/8 COAST RESULT: peak 3004 rpm, cut at 3004 rpm (reached 3004 rpm after 4.7 s), stopped in 2.20 s (1365 rpm/s), 1000 rpm -> stop 0.88 s, spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     [ 135.38s] AUTO TEST: run 3/8 COAST - SPIN (max 20%)
+     [ 137.63s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 143.25s] AUTO TEST: run 3/8 COAST RESULT: peak 3004 rpm, cut at 3004 rpm (reached 3004 rpm after 4.7 s), stopped in 2.20 s (1365 rpm/s), 1000 rpm -> stop 0.88 s, spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
      CSV: STAND,COAST,3,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,18.6,3004,1,2.20,1365,,,,0.0,-3.0,77.0,77.0,3000,1000,0.88,reached 3004 rpm after 4.7 s
-     [ 147.70s] AUTO TEST: run 4/8 RAMP - SPIN (max 20%)
-     [ 149.95s] AUTO TEST: wheel started turning at 4.5% throttle
-     [ 155.37s] AUTO TEST: RAMP throttle reached 0 at 1534 rpm
-     [ 159.97s] AUTO TEST: run 4/8 RAMP RESULT: peak 3004 rpm, cut at 3004 rpm (reached 3004 rpm after 4.7 s), stopped in 6.60 s (455 rpm/s), 1000 rpm -> stop 2.64 s, NO REGEN SEEN, spin draw 0.0 A, regen peak 0.0 A, volts 77.0 -> 77.0
-     CSV: STAND,RAMP,4,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,18.6,3004,1,6.60,455,,,,0.0,0.0,77.0,77.0,3000,1000,2.64,reached 3004 rpm after 4.7 s / no regen seen
-     [ 163.98s] AUTO TEST: run 5/8 PULSE - SPIN (max 20%)
-     [ 166.23s] AUTO TEST: wheel started turning at 4.5% throttle
-     [ 168.90s] AUTO TEST: PULSE 1: idle for 0.25 s: wheel 3004 -> 2581 rpm (1692 rpm/s slowing), battery current min -3.0 A
-     [ 169.31s] AUTO TEST: PULSE 1: wheel speeding up again 0.41 s after the pulse (throttle 4.6%)
-     [ 170.25s] AUTO TEST: PULSE 2: idle for 0.50 s: wheel 3006 -> 2199 rpm (1614 rpm/s slowing), battery current min -3.0 A
-     [ 170.63s] AUTO TEST: PULSE 2: wheel speeding up again 0.38 s after the pulse (throttle 4.6%)
-     [ 172.73s] AUTO TEST: PULSE 3: idle for 1.00 s: wheel 3171 -> 1566 rpm (1605 rpm/s slowing), battery current min -3.0 A
-     [ 173.05s] AUTO TEST: PULSE 3: wheel speeding up again 0.32 s after the pulse (throttle 4.6%)
-     [ 176.31s] AUTO TEST: PULSE 4: idle for 1.50 s: wheel 3253 -> 896 rpm (1571 rpm/s slowing), battery current min -3.0 A
-     [ 178.01s] AUTO TEST: run 5/8 PULSE RESULT: peak 3004 rpm, cut at 896 rpm (reached 3004 rpm after 4.7 s), stopped in 0.70 s (1280 rpm/s), from 1000 rpm: n/a, pulses 0.25/0.5/1.0/1.5 s slowing 1692/1614/1605/1571 rpm/s (rpm 3004>2581 3006>2199 3171>1566 3253>896), spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     [ 147.26s] AUTO TEST: run 4/8 SOFT - SPIN (max 20%)
+     [ 149.51s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 151.93s] AUTO TEST: SOFT CUT: throttle straight to the start point (0%, no push) at 3004 rpm, holding 1.5 s
+     [ 153.43s] AUTO TEST: SOFT CUT RESULT: 1.5 s at the start point: wheel 3004 -> 2104 rpm, battery current min 0.0 A -> no regen (good)
+     [ 153.43s] AUTO TEST: SNAP to idle (regen cut) at 2104 rpm
+     [ 158.87s] AUTO TEST: run 4/8 SOFT RESULT: peak 3004 rpm, cut at 3004 rpm (reached 3004 rpm after 4.7 s), stopped in 5.94 s (506 rpm/s), 1000 rpm -> stop 2.42 s, NO REGEN SEEN, spin draw 0.0 A, regen peak 0.0 A, volts 77.0 -> 77.0
+     CSV: STAND,SOFT,4,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,18.6,3004,1,5.94,506,,,,0.0,0.0,77.0,77.0,3000,1000,2.42,reached 3004 rpm after 4.7 s / soft 0.0A no regen
+     [ 162.88s] AUTO TEST: run 5/8 PULSE - SPIN (max 20%)
+     [ 165.13s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 167.80s] AUTO TEST: PULSE 1: idle for 0.25 s: wheel 3004 -> 2581 rpm (1692 rpm/s slowing), battery current min -3.0 A
+     [ 168.21s] AUTO TEST: PULSE 1: wheel speeding up again 0.41 s after the pulse (throttle 4.6%)
+     [ 169.15s] AUTO TEST: PULSE 2: idle for 0.50 s: wheel 3006 -> 2199 rpm (1614 rpm/s slowing), battery current min -3.0 A
+     [ 169.53s] AUTO TEST: PULSE 2: wheel speeding up again 0.38 s after the pulse (throttle 4.6%)
+     [ 171.63s] AUTO TEST: PULSE 3: idle for 1.00 s: wheel 3171 -> 1566 rpm (1605 rpm/s slowing), battery current min -3.0 A
+     [ 171.95s] AUTO TEST: PULSE 3: wheel speeding up again 0.32 s after the pulse (throttle 4.6%)
+     [ 175.21s] AUTO TEST: PULSE 4: idle for 1.50 s: wheel 3253 -> 896 rpm (1571 rpm/s slowing), battery current min -3.0 A
+     [ 176.91s] AUTO TEST: run 5/8 PULSE RESULT: peak 3004 rpm, cut at 896 rpm (reached 3004 rpm after 4.7 s), stopped in 0.70 s (1280 rpm/s), from 1000 rpm: n/a, pulses 0.25/0.5/1.0/1.5 s slowing 1692/1614/1605/1571 rpm/s (rpm 3004>2581 3006>2199 3171>1566 3253>896), spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
      CSV: STAND,PULSE,5,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,18.6,896,1,0.70,1280,,,,0.0,-3.0,77.0,77.0,3000,1000,,reached 3004 rpm after 4.7 s / pulse rpm/s 1692 1614 1605 1571
-     [ 182.02s] AUTO TEST: run 6/8 PULSE - SPIN (max 20%)
-     [ 184.27s] AUTO TEST: wheel started turning at 4.5% throttle
-     [ 186.94s] AUTO TEST: PULSE 1: idle for 0.25 s: wheel 3004 -> 2581 rpm (1692 rpm/s slowing), battery current min -3.0 A
-     [ 187.35s] AUTO TEST: PULSE 1: wheel speeding up again 0.41 s after the pulse (throttle 4.6%)
-     [ 188.29s] AUTO TEST: PULSE 2: idle for 0.50 s: wheel 3006 -> 2199 rpm (1614 rpm/s slowing), battery current min -3.0 A
-     [ 188.67s] AUTO TEST: PULSE 2: wheel speeding up again 0.38 s after the pulse (throttle 4.6%)
-     [ 190.77s] AUTO TEST: PULSE 3: idle for 1.00 s: wheel 3171 -> 1566 rpm (1605 rpm/s slowing), battery current min -3.0 A
-     [ 191.09s] AUTO TEST: PULSE 3: wheel speeding up again 0.32 s after the pulse (throttle 4.6%)
-     [ 194.35s] AUTO TEST: PULSE 4: idle for 1.50 s: wheel 3253 -> 896 rpm (1571 rpm/s slowing), battery current min -3.0 A
-     [ 196.05s] AUTO TEST: run 6/8 PULSE RESULT: peak 3004 rpm, cut at 896 rpm (reached 3004 rpm after 4.7 s), stopped in 0.70 s (1280 rpm/s), from 1000 rpm: n/a, pulses 0.25/0.5/1.0/1.5 s slowing 1692/1614/1605/1571 rpm/s (rpm 3004>2581 3006>2199 3171>1566 3253>896), spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     [ 180.92s] AUTO TEST: run 6/8 PULSE - SPIN (max 20%)
+     [ 183.17s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 185.84s] AUTO TEST: PULSE 1: idle for 0.25 s: wheel 3004 -> 2581 rpm (1692 rpm/s slowing), battery current min -3.0 A
+     [ 186.25s] AUTO TEST: PULSE 1: wheel speeding up again 0.41 s after the pulse (throttle 4.6%)
+     [ 187.19s] AUTO TEST: PULSE 2: idle for 0.50 s: wheel 3006 -> 2199 rpm (1614 rpm/s slowing), battery current min -3.0 A
+     [ 187.57s] AUTO TEST: PULSE 2: wheel speeding up again 0.38 s after the pulse (throttle 4.6%)
+     [ 189.67s] AUTO TEST: PULSE 3: idle for 1.00 s: wheel 3171 -> 1566 rpm (1605 rpm/s slowing), battery current min -3.0 A
+     [ 189.99s] AUTO TEST: PULSE 3: wheel speeding up again 0.32 s after the pulse (throttle 4.6%)
+     [ 193.25s] AUTO TEST: PULSE 4: idle for 1.50 s: wheel 3253 -> 896 rpm (1571 rpm/s slowing), battery current min -3.0 A
+     [ 194.95s] AUTO TEST: run 6/8 PULSE RESULT: peak 3004 rpm, cut at 896 rpm (reached 3004 rpm after 4.7 s), stopped in 0.70 s (1280 rpm/s), from 1000 rpm: n/a, pulses 0.25/0.5/1.0/1.5 s slowing 1692/1614/1605/1571 rpm/s (rpm 3004>2581 3006>2199 3171>1566 3253>896), spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
      CSV: STAND,PULSE,6,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,18.6,896,1,0.70,1280,,,,0.0,-3.0,77.0,77.0,3000,1000,,reached 3004 rpm after 4.7 s / pulse rpm/s 1692 1614 1605 1571
-     [ 200.06s] AUTO TEST: run 7/8 PULSE - SPIN (max 20%)
-     [ 202.31s] AUTO TEST: wheel started turning at 4.5% throttle
-     [ 204.98s] AUTO TEST: PULSE 1: idle for 0.25 s: wheel 3004 -> 2581 rpm (1692 rpm/s slowing), battery current min -3.0 A
-     [ 205.39s] AUTO TEST: PULSE 1: wheel speeding up again 0.41 s after the pulse (throttle 4.6%)
-     [ 206.33s] AUTO TEST: PULSE 2: idle for 0.50 s: wheel 3006 -> 2199 rpm (1614 rpm/s slowing), battery current min -3.0 A
-     [ 206.71s] AUTO TEST: PULSE 2: wheel speeding up again 0.38 s after the pulse (throttle 4.6%)
-     [ 208.81s] AUTO TEST: PULSE 3: idle for 1.00 s: wheel 3171 -> 1566 rpm (1605 rpm/s slowing), battery current min -3.0 A
-     [ 209.13s] AUTO TEST: PULSE 3: wheel speeding up again 0.32 s after the pulse (throttle 4.6%)
-     [ 212.39s] AUTO TEST: PULSE 4: idle for 1.50 s: wheel 3253 -> 896 rpm (1571 rpm/s slowing), battery current min -3.0 A
-     [ 214.09s] AUTO TEST: run 7/8 PULSE RESULT: peak 3004 rpm, cut at 896 rpm (reached 3004 rpm after 4.7 s), stopped in 0.70 s (1280 rpm/s), from 1000 rpm: n/a, pulses 0.25/0.5/1.0/1.5 s slowing 1692/1614/1605/1571 rpm/s (rpm 3004>2581 3006>2199 3171>1566 3253>896), spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     [ 198.96s] AUTO TEST: run 7/8 PULSE - SPIN (max 20%)
+     [ 201.21s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 203.88s] AUTO TEST: PULSE 1: idle for 0.25 s: wheel 3004 -> 2581 rpm (1692 rpm/s slowing), battery current min -3.0 A
+     [ 204.29s] AUTO TEST: PULSE 1: wheel speeding up again 0.41 s after the pulse (throttle 4.6%)
+     [ 205.23s] AUTO TEST: PULSE 2: idle for 0.50 s: wheel 3006 -> 2199 rpm (1614 rpm/s slowing), battery current min -3.0 A
+     [ 205.61s] AUTO TEST: PULSE 2: wheel speeding up again 0.38 s after the pulse (throttle 4.6%)
+     [ 207.71s] AUTO TEST: PULSE 3: idle for 1.00 s: wheel 3171 -> 1566 rpm (1605 rpm/s slowing), battery current min -3.0 A
+     [ 208.03s] AUTO TEST: PULSE 3: wheel speeding up again 0.32 s after the pulse (throttle 4.6%)
+     [ 211.29s] AUTO TEST: PULSE 4: idle for 1.50 s: wheel 3253 -> 896 rpm (1571 rpm/s slowing), battery current min -3.0 A
+     [ 212.99s] AUTO TEST: run 7/8 PULSE RESULT: peak 3004 rpm, cut at 896 rpm (reached 3004 rpm after 4.7 s), stopped in 0.70 s (1280 rpm/s), from 1000 rpm: n/a, pulses 0.25/0.5/1.0/1.5 s slowing 1692/1614/1605/1571 rpm/s (rpm 3004>2581 3006>2199 3171>1566 3253>896), spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
      CSV: STAND,PULSE,7,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,18.6,896,1,0.70,1280,,,,0.0,-3.0,77.0,77.0,3000,1000,,reached 3004 rpm after 4.7 s / pulse rpm/s 1692 1614 1605 1571
-     [ 218.10s] AUTO TEST: run 8/8 PULSE - SPIN (max 20%)
-     [ 220.35s] AUTO TEST: wheel started turning at 4.5% throttle
-     [ 223.02s] AUTO TEST: PULSE 1: idle for 0.25 s: wheel 3004 -> 2581 rpm (1692 rpm/s slowing), battery current min -3.0 A
-     [ 223.43s] AUTO TEST: PULSE 1: wheel speeding up again 0.41 s after the pulse (throttle 4.6%)
-     [ 224.37s] AUTO TEST: PULSE 2: idle for 0.50 s: wheel 3006 -> 2199 rpm (1614 rpm/s slowing), battery current min -3.0 A
-     [ 224.75s] AUTO TEST: PULSE 2: wheel speeding up again 0.38 s after the pulse (throttle 4.6%)
-     [ 226.85s] AUTO TEST: PULSE 3: idle for 1.00 s: wheel 3171 -> 1566 rpm (1605 rpm/s slowing), battery current min -3.0 A
-     [ 227.17s] AUTO TEST: PULSE 3: wheel speeding up again 0.32 s after the pulse (throttle 4.6%)
-     [ 230.43s] AUTO TEST: PULSE 4: idle for 1.50 s: wheel 3253 -> 896 rpm (1571 rpm/s slowing), battery current min -3.0 A
-     [ 232.13s] AUTO TEST: run 8/8 PULSE RESULT: peak 3004 rpm, cut at 896 rpm (reached 3004 rpm after 4.7 s), stopped in 0.70 s (1280 rpm/s), from 1000 rpm: n/a, pulses 0.25/0.5/1.0/1.5 s slowing 1692/1614/1605/1571 rpm/s (rpm 3004>2581 3006>2199 3171>1566 3253>896), spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
+     [ 217.00s] AUTO TEST: run 8/8 PULSE - SPIN (max 20%)
+     [ 219.25s] AUTO TEST: wheel started turning at 4.5% throttle
+     [ 221.92s] AUTO TEST: PULSE 1: idle for 0.25 s: wheel 3004 -> 2581 rpm (1692 rpm/s slowing), battery current min -3.0 A
+     [ 222.33s] AUTO TEST: PULSE 1: wheel speeding up again 0.41 s after the pulse (throttle 4.6%)
+     [ 223.27s] AUTO TEST: PULSE 2: idle for 0.50 s: wheel 3006 -> 2199 rpm (1614 rpm/s slowing), battery current min -3.0 A
+     [ 223.65s] AUTO TEST: PULSE 2: wheel speeding up again 0.38 s after the pulse (throttle 4.6%)
+     [ 225.75s] AUTO TEST: PULSE 3: idle for 1.00 s: wheel 3171 -> 1566 rpm (1605 rpm/s slowing), battery current min -3.0 A
+     [ 226.07s] AUTO TEST: PULSE 3: wheel speeding up again 0.32 s after the pulse (throttle 4.6%)
+     [ 229.33s] AUTO TEST: PULSE 4: idle for 1.50 s: wheel 3253 -> 896 rpm (1571 rpm/s slowing), battery current min -3.0 A
+     [ 231.03s] AUTO TEST: run 8/8 PULSE RESULT: peak 3004 rpm, cut at 896 rpm (reached 3004 rpm after 4.7 s), stopped in 0.70 s (1280 rpm/s), from 1000 rpm: n/a, pulses 0.25/0.5/1.0/1.5 s slowing 1692/1614/1605/1571 rpm/s (rpm 3004>2581 3006>2199 3171>1566 3253>896), spin draw 0.0 A, regen peak -3.0 A, volts 77.0 -> 77.0
      CSV: STAND,PULSE,8,20,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,3004,18.6,896,1,0.70,1280,,,,0.0,-3.0,77.0,77.0,3000,1000,,reached 3004 rpm after 4.7 s / pulse rpm/s 1692 1614 1605 1571
-     [ 232.13s] AUTO TEST: DONE | COAST 2.2s -3A | COAST 2.2s -3A | COAST 2.2s -3A | RAMP 6.6s 0A | PULSE 0.7s -3A | PULSE 0.7s -3A | PULSE 0.7s -3A | PULSE 0.7s -3A
-     [ 232.13s] AUTO TEST: STAND AVG FROM 1000 RPM: COAST 1.0s (x6) | RAMP 2.5s 0.0A (x2)
+     [ 231.03s] AUTO TEST: DONE | COAST 2.2s -3A | COAST 2.2s -3A | COAST 2.2s -3A | SOFT 5.9s 0A | PULSE 0.7s -3A | PULSE 0.7s -3A | PULSE 0.7s -3A | PULSE 0.7s -3A
+     [ 231.03s] AUTO TEST: STAND AVG FROM 1000 RPM: COAST 1.0s (x6) | RAMP 2.5s 0.0A (x2)
      TOAST: STAND AVG FROM 1000 RPM: COAST 1.0s (x6) | RAMP 2.5s 0.0A (x2)
-   finished 1, longest power burst 7670 ms, power outside SPIN 0 ticks
+   finished 1, longest power burst 6170 ms, power outside SPIN 0 ticks
 A2. STAND x6 preset 25% -> cut 4000 rpm, hands off the throttle
-   finished 1, longest power burst 8550 ms, power outside SPIN 0 ticks
+   finished 1, longest power burst 7050 ms, power outside SPIN 0 ticks
 B. Rider twists the throttle mid-spin -> abort
    running 0, reason toast 'AUTO TEST STOPPED'
 C. Relay drops mid-spin -> abort
@@ -205,14 +207,14 @@ D. Rider holds the throttle at start -> never spins, abort after 15 s
 E. Starts only after 2 s hands-off with the wheel stopped
    spin began after 2.01 s
 F. GROUND brake run preset 15% -> cut at 1000 rpm
-     [ 390.02s] GROUND TEST: START EASE (no regen), target 1452 rpm (~9 mph), max 35% throttle (rider on, hands off the throttle)
+     [ 388.48s] GROUND TEST: START EASE (no regen), target 1452 rpm (~9 mph), max 35% throttle (rider on, hands off the throttle)
      TOAST: GROUND EASE: HANDS OFF THROTTLE, HOLD BARS. DASH EASES OFF (NO REGEN). BRAKE = KILL
-     [ 392.03s] GROUND TEST: EASE (no regen) - SPIN (max 35%)
-     [ 394.37s] AUTO TEST: wheel started turning at 4.7% throttle
-     [ 398.03s] AUTO TEST: RAMP throttle reached 0 at 553 rpm
-     [ 400.43s] GROUND TEST: EASE RESULT: peak 1366 rpm / 8.5 mph, cut at 1366 rpm (reached 1366 rpm after 3.0 s), stopped in 4.40 s (310 rpm/s), 400 rpm -> stop 1.10 s, NO REGEN SEEN, stopping distance 34 ft (total 39 ft), spin draw 0.0 A, regen peak 0.0 A, volts 77.0 -> 77.0
+     [ 390.49s] GROUND TEST: EASE (no regen) - SPIN (max 35%)
+     [ 392.83s] AUTO TEST: wheel started turning at 4.7% throttle
+     [ 396.49s] AUTO TEST: RAMP throttle reached 0 at 553 rpm
+     [ 398.89s] GROUND TEST: EASE RESULT: peak 1366 rpm / 8.5 mph, cut at 1366 rpm (reached 1366 rpm after 3.0 s), stopped in 4.40 s (310 rpm/s), 400 rpm -> stop 1.10 s, NO REGEN SEEN, stopping distance 34 ft (total 39 ft), spin draw 0.0 A, regen peak 0.0 A, volts 77.0 -> 77.0
      CSV: GROUND,EASE,1,35,0,0,0,0,0,0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0,1366,8.5,1366,1,4.40,310,,34,39,0.0,0.0,77.0,77.0,1452,400,1.10,reached 1366 rpm after 3.0 s / no regen seen
-     [ 400.43s] GROUND TEST: GROUND AVG FROM 400 RPM: COAST - | BRAKE - | RAMP 1.1s 0.0A (x1)
+     [ 398.89s] GROUND TEST: GROUND AVG FROM 400 RPM: COAST - | BRAKE - | RAMP 1.1s 0.0A (x1)
      TOAST: GROUND AVG FROM 400 RPM: COAST - | BRAKE - | RAMP 1.1s 0.0A (x1)
 
 ALL CHECKS PASSED
@@ -240,21 +242,21 @@ G9. Target unreachable (very weak push / uphill) -> cut at 14 s, throttle never 
    cut after 14.1 s of spin, max throttle 28.0% (target 1452 not reached in 14.0 s)
 G10. Relay drops mid-spin -> stop
 G11. STAND x8 with a wheel in the air (fast, light): all 8 runs complete, no stray throttle between runs
-   finished 1 in 128 s, stray throttle ticks 0 (AUTO TEST: STAND AVG FROM 1000 RPM: COAST 0.7s (x3) | RAMP 2.6s 0.0A (x1) | DIP 0.9s)
+   finished 1 in 127 s, stray throttle ticks 0 (AUTO TEST: STAND AVG FROM 1000 RPM: COAST 0.7s (x3) | RAMP 2.6s 0.0A (x1) | DIP 0.9s)
 A1. ANGLE TEST, good frame sensor, 200 random bikes: every run ends with a verdict, all ANGLE OK, throttle never over 35%
    target 1452 rpm: unfinished 0, no verdict 0, false TILT 0, wrong beep count 0, throttle over 35%: 0, top speed max 1.29x target, longest 37.9 s
 A2. ANGLE TEST, sensor drifts toward atan(a/g) over 3.5 s (ride 53): verdict ACCELERATION SHOWS AS TILT, correction removes it
-     [17747.15s] ANGLE TEST: START gentle then brisk to 1452 rpm (~9 mph), max 35% throttle, then BRAKE NOW (rider on, hands off the throttle)
-     [17749.16s] ANGLE TEST: GENTLE run (resting angle +0.0 deg)
-     [17753.71s] ANGLE TEST: wheel started turning at 9.1% throttle
-     [17774.51s] ANGLE TEST: BRISK run from 437 rpm (step to 35%)
-     [17775.71s] ANGLE TEST: BRAKE NOW at 1194 rpm
-     [17778.69s] ANGLE TEST: GENTLE: angle peak +4.0 / mean +1.1 / min -0.2 deg (rest +0.0), wheel +159 rpm/s (0 -> 1462 rpm in 9.2 s), line current mean 3.4 / peak 8.6 A
-     [17778.69s] ANGLE TEST: COAST: angle peak +1.4 / mean -0.6 / min -1.2 deg (rest +0.0), wheel -76 rpm/s (1406 -> 483 rpm in 12.2 s), line current mean 0.0 / peak 0.0 A
-     [17778.69s] ANGLE TEST: BRISK: angle peak +2.5 / mean +0.5 / min -1.1 deg (rest +0.0), wheel +631 rpm/s (437 -> 1194 rpm in 1.2 s), line current mean 11.7 / peak 16.0 A
-     [17778.69s] ANGLE TEST: BRAKING: angle peak +2.8 / mean -0.1 / min -3.2 deg (rest +0.0), wheel -603 rpm/s (1194 -> 0 rpm in 2.0 s), line current mean -0.9 / peak 0.0 A
-     [17778.69s] ANGLE TEST: acceleration model 1.2 deg rms | raw angle: gain 1.05, 1.3 deg rms from rest | corrected: gain 0.05, 0.5 deg rms | gyro angle: n/a (sensor not in SH-2 mode)
-     [17778.69s] ANGLE TEST RESULT: rest +0.0 | GENTLE peak +4.0 at +159 rpm/s | BRISK peak +2.5 at +631 rpm/s | BRAKING min -3.2 at -603 rpm/s, brake +0.44 s -> ACCELERATION SHOWS AS TILT
+     [17746.71s] ANGLE TEST: START gentle then brisk to 1452 rpm (~9 mph), max 35% throttle, then BRAKE NOW (rider on, hands off the throttle)
+     [17748.72s] ANGLE TEST: GENTLE run (resting angle +0.0 deg)
+     [17753.27s] ANGLE TEST: wheel started turning at 9.1% throttle
+     [17774.07s] ANGLE TEST: BRISK run from 437 rpm (step to 35%)
+     [17775.27s] ANGLE TEST: BRAKE NOW at 1194 rpm
+     [17778.25s] ANGLE TEST: GENTLE: angle peak +4.0 / mean +1.1 / min -0.2 deg (rest +0.0), wheel +159 rpm/s (0 -> 1462 rpm in 9.2 s), line current mean 3.4 / peak 8.6 A
+     [17778.25s] ANGLE TEST: COAST: angle peak +1.4 / mean -0.6 / min -1.2 deg (rest +0.0), wheel -76 rpm/s (1406 -> 483 rpm in 12.2 s), line current mean 0.0 / peak 0.0 A
+     [17778.25s] ANGLE TEST: BRISK: angle peak +2.5 / mean +0.5 / min -1.1 deg (rest +0.0), wheel +631 rpm/s (437 -> 1194 rpm in 1.2 s), line current mean 11.7 / peak 16.0 A
+     [17778.25s] ANGLE TEST: BRAKING: angle peak +2.8 / mean -0.1 / min -3.2 deg (rest +0.0), wheel -603 rpm/s (1194 -> 0 rpm in 2.0 s), line current mean -0.9 / peak 0.0 A
+     [17778.25s] ANGLE TEST: acceleration model 1.2 deg rms | raw angle: gain 1.05, 1.3 deg rms from rest | corrected: gain 0.05, 0.5 deg rms | gyro angle: n/a (sensor not in SH-2 mode)
+     [17778.25s] ANGLE TEST RESULT: rest +0.0 | GENTLE peak +4.0 at +159 rpm/s | BRISK peak +2.5 at +631 rpm/s | BRAKING min -3.2 at -603 rpm/s, brake +0.44 s -> ACCELERATION SHOWS AS TILT
 A2b. Same, sensor in SH-2 mode: the gyro angle is judged too and shows no tilt
    ANGLE TEST RESULT: rest -0.0 | GENTLE peak +4.0 at +159 rpm/s | BRISK peak +2.5 at +631 rpm/s | BRAKING min -3.2 at -603 rpm/s, brake +0.44 s -> ACCELERATION SHOWS AS TILT
    toast: ANGLE: TILT GAIN 1.06, GYRO 0.01, RMS 1.3 -> 0.1 DEG -> ACCELERATION SHOWS AS TILT
