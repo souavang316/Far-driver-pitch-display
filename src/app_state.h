@@ -15,12 +15,12 @@
 #define LINE_MIN_A 10
 #define LINE_MAX_A 450
 #define CUT_MIN 5.0f
-#define CUT_MAX 25.0f   // = the 22 deg ceiling (GOV_CEILING_DEG) - 5: a higher cutoff would only be overruled by the ceiling.
-                        // Rider set 2026-12-04 (balance point with the rider sat back estimated ~25 deg; was 25)
+#define CUT_MAX 25.0f   // = the 30 deg ceiling (GOV_CEILING_DEG) - 5: a higher cutoff would only be overruled by the ceiling.
+                        // Rider raised 2026-12-05 (was 17 with a 22 deg ceiling)
 #define GOV_MODE_LIMIT 0
 #define GOV_MODE_HOLD  1
 #define HOLD_MIN_DEG 5.0f
-#define HOLD_MAX_DEG 20.0f   // HOLD target stays at least 3 deg under the cutoff (CUT_MAX - 3)
+#define HOLD_MAX_DEG 22.0f   // HOLD target stays at least 3 deg under the cutoff (CUT_MAX - 3)
 // ---- riders (2026-12-04): each has a name, a max power and their own governor settings; last rider is used at boot ----
 #define RIDER_N         4
 #define RIDER_NAME_LEN  17          // 16 characters + terminator (same rules as profile names)
@@ -50,7 +50,6 @@ enum ActiveWindow {
     WIN_PROFILES,         // v1.3 parameter profiles: ORIGINAL, DASH DEFAULTS, saved profiles
     WIN_KEYBOARD,         // v1.3 on-screen keyboard (profile names)
     WIN_RIDERS,           // rider profiles: name, max power (dash throttle cap), own governor settings
-    WIN_TESTS,            // stand / ground / ANGLE TEST buttons (opened from the GOVERNOR page)
     WIN_COUNT
 };
 
@@ -140,8 +139,6 @@ extern volatile uint8_t standTestPct;   // STAND TEST fixed-throttle % (0 = off)
 extern uint8_t  govMode;
 extern float    holdTargetDeg;
 extern bool     holdActive;
-extern uint8_t  holdMaxMph;       // HOLD speed limit (mph, 0 = off), per rider
-extern volatile bool holdLetDown; // HOLD letting the front down at the speed limit
 extern bool     ceilingCut;
 extern char     riderName[RIDER_N][RIDER_NAME_LEN];
 extern uint8_t  riderPct[RIDER_N];

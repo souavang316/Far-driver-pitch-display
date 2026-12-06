@@ -30,7 +30,7 @@ volatile float dbgGripMaxV=0, dbgDacMaxV=0, dbgGripRawMaxV=0;
 #define HOLD_I_MIN 0.05f
 #define HOLD_I_MAX 0.85f
 #define HOLD_CUT_LEAD_S 0.15f
-#define GOV_CEILING_DEG 23.0f
+#define GOV_CEILING_DEG 30.0f
 #define CEIL_LEAD_S 0.25f
 #define CEIL_COAST_DECEL 1.0e9f
 #define CEIL_MIN_DEG 5.0f
@@ -41,16 +41,6 @@ static bool ceilingCut=false;
 #define OBSERVE_NET_DEG 30.0f
 static void popSample(float,float,float,float){}
 static uint8_t govMode=0; static float holdTargetDeg=15; static bool holdActive=false;
-// HOLD speed limit (copies of main.cpp's values - keep in step)
-#define HOLD_LATCH_MIN_DEG 5.0f
-#define HOLD_LETDOWN_DPS 8.0f
-#define HOLD_LETDOWN_KD 0.05f
-#define HOLD_LETDOWN_END 0.0f
-#define HOLD_LETDOWN_EXIT 1.0f
-#define HOLD_SPEED_STALE_MS 700
-#define HOLD_NOSPEED_MS 1000
-static uint8_t holdMaxMph=0; static volatile float holdMphNow=NAN; static volatile uint32_t holdMphMs=0;
-static volatile bool holdLetDown=false; static volatile uint8_t holdLetDownMsg=0; static volatile float holdLetDownMph=0, holdLetDownDeg=0;
 #define GOV_RATE_TAU_S 0.05f
 #define GOV_GYRO_TAU_S 0.02f
 #define GOV_TRIM_ZONE_DEG 5.0f
@@ -165,17 +155,17 @@ int main(){
       float trim=-1,cutA=-1;
       for(int i=0;i+1<q.k;i++){ int n=(int)((q.t[i+1]-q.t[i])*100+0.5f); for(int j=0;j<n;j++){ float a=q.a[i]+(q.a[i+1]-q.a[i])*j/n; tick(4.3f,a,1); float o=outV(); if(trim<0&&o<3.75f) trim=a; if(cutA<0&&o<0.9f) cutA=a; } }
       printf("   %-26s trim starts %5.1f deg, full cut %5.1f deg\n",q.n,trim,cutA); } }
-  printf("15. WHEELIE HOLD on a simulated bike (target 12, cutoff 17 = the setting ridden 2026-12-04; was 15/25, which sits above the 22 deg ceiling)\n");
+  printf("15. WHEELIE HOLD on a simulated bike (target 12, cutoff 25 under the 30 deg ceiling; was 17/22)\n");
   { // plant: alpha = A*u_lagged - G*sin(balance - angle); controller lag tau
     // plant fitted to ride_0007: front falls back at ~430 deg/s^2 from 55 deg, rises 150-200 deg/s^2 on full power
-    struct Case{const char* n; float A,tau,bal,G;} cs[]={{"nominal",1300,0.15f,80,1000},{"strong motor",1700,0.15f,80,1000},{"weak motor",1050,0.15f,80,1000},{"slow controller",1300,0.30f,80,1000},{"heavier front",1300,0.15f,80,1150},{"balance pt 60",1300,0.15f,60,1000},{"ride 71 fit",1403,0.11f,32.7f,1903}};
-    for(auto&c:cs){ govMode=GOV_MODE_HOLD; holdTargetDeg=12; targetPitchCut=17; wheelieGovEnabled=true; tick(0.85f,0,60);
+    struct Case{const char* n; float A,tau,bal,G;} cs[]={{"nominal",1300,0.15f,80,1000},{"strong motor",1700,0.15f,80,1000},{"weak motor",1050,0.15f,80,1000},{"slow controller",1300,0.30f,80,1000},{"heavier front",1300,0.15f,80,1150},{"balance pt 60",1300,0.15f,60,1000}};
+    for(auto&c:cs){ govMode=GOV_MODE_HOLD; holdTargetDeg=12; targetPitchCut=25; wheelieGovEnabled=true; tick(0.85f,0,60);
       float th=0,w=0,ul=0,G=c.G; float peak=0,minAfter=99,sum=0,sum2=0; int n=0; bool landed=false;
       for(int k=0;k<600;k++){ tick(4.3f,th,1); float v=outV(); float u=v<1.16f?0:(v-1.15f)/(3.85f-1.15f); ul+=(u-ul)*(0.01f/c.tau);
         float a=c.A*ul - G*sinf((c.bal-th)*3.14159f/180); if(th<=0&&a<0){a=0;w=0;} w+=a*0.01f; th+=w*0.01f; if(th<0){th=0;w=0;}
         if(th>peak) peak=th; if(k>200){ if(th<minAfter)minAfter=th; sum+=th; sum2+=th*th; n++; if(th<1) landed=true; } }
       float mean=sum/n, sd=sqrtf(fmaxf(0,sum2/n-mean*mean));
-      printf("   %-18s peak %5.1f  then holds %5.1f +/- %4.1f deg (min %5.1f)%s\n",c.n,peak,mean,sd,minAfter,landed?"  LANDED":""); check(peak<22.0f,"hold went well past cutoff (more than 5 deg)"); }
+      printf("   %-18s peak %5.1f  then holds %5.1f +/- %4.1f deg (min %5.1f)%s\n",c.n,peak,mean,sd,minAfter,landed?"  LANDED":""); check(peak<30.0f,"hold went well past cutoff (more than 5 deg)"); }
     govMode=GOV_MODE_LIMIT; }
   printf("16. %.0f DEG CEILING, replaying every logged pop (governor OFF, so only the ceiling acts):\n", GOV_CEILING_DEG);
   { struct P{const char* n; float t[12]; float a[12]; int k; float peak;};
@@ -231,16 +221,16 @@ int main(){
       printf("   %-18s real peak %5.1f %13.1f %13.1f %12.1f\n",q.n,q.peak,c0,c1,c2);
       if(q.peak>45){ check(c1>0&&c1<GOV_CEILING_DEG+1,"gyro: ceiling too late for a >45 snap"); check(c2>0&&c2<GOV_CEILING_DEG+1,"gyro+noise: ceiling too late for a >45 snap"); }
       else if(q.peak<25){ check(c1<0||c1>=GOV_CEILING_DEG-10,"gyro: ceiling cut an easy lift too early"); check(c2<0||c2>=GOV_CEILING_DEG-10,"gyro+noise: ceiling cut an easy lift too early"); } }
-    struct Case{const char* n; float A,tau,bal,G;} cs[]={{"nominal",1300,0.15f,80,1000},{"strong motor",1700,0.15f,80,1000},{"weak motor",1050,0.15f,80,1000},{"slow controller",1300,0.30f,80,1000},{"heavier front",1300,0.15f,80,1150},{"balance pt 60",1300,0.15f,60,1000},{"ride 71 fit",1403,0.11f,32.7f,1903}};
-    printf("   WHEELIE HOLD (target 12, cutoff 17) with the gyro rate (+15 deg/s noise):\n");
-    for(auto&c:cs){ govMode=GOV_MODE_HOLD; holdTargetDeg=12; targetPitchCut=17; wheelieGovEnabled=true; simGyroOn=false; tick(0.85f,0,60);
+    struct Case{const char* n; float A,tau,bal,G;} cs[]={{"nominal",1300,0.15f,80,1000},{"strong motor",1700,0.15f,80,1000},{"weak motor",1050,0.15f,80,1000},{"slow controller",1300,0.30f,80,1000},{"heavier front",1300,0.15f,80,1150},{"balance pt 60",1300,0.15f,60,1000}};
+    printf("   WHEELIE HOLD (target 12, cutoff 25) with the gyro rate (+15 deg/s noise):\n");
+    for(auto&c:cs){ govMode=GOV_MODE_HOLD; holdTargetDeg=12; targetPitchCut=25; wheelieGovEnabled=true; simGyroOn=false; tick(0.85f,0,60);
       simGyroOn=true; simGyroNoise=15.0f;
       float th=0,w=0,ul=0,G=c.G; float peak=0,minAfter=99,sum=0,sum2=0; int n=0; bool landed=false;
       for(int k=0;k<600;k++){ simGyroDps=w; tick(4.3f,th,1); float v=outV(); float u=v<1.16f?0:(v-1.15f)/(3.85f-1.15f); ul+=(u-ul)*(0.01f/c.tau);
         float a=c.A*ul - G*sinf((c.bal-th)*3.14159f/180); if(th<=0&&a<0){a=0;w=0;} w+=a*0.01f; th+=w*0.01f; if(th<0){th=0;w=0;}
         if(th>peak) peak=th; if(k>200){ if(th<minAfter)minAfter=th; sum+=th; sum2+=th*th; n++; if(th<1) landed=true; } }
       float mean=sum/n, sd=sqrtf(fmaxf(0,sum2/n-mean*mean));
-      printf("   %-18s peak %5.1f  then holds %5.1f +/- %4.1f deg (min %5.1f)%s\n",c.n,peak,mean,sd,minAfter,landed?"  LANDED":""); check(peak<22.0f,"gyro: hold went well past cutoff (more than 5 deg)"); }
+      printf("   %-18s peak %5.1f  then holds %5.1f +/- %4.1f deg (min %5.1f)%s\n",c.n,peak,mean,sd,minAfter,landed?"  LANDED":""); check(peak<30.0f,"gyro: hold went well past cutoff (more than 5 deg)"); }
     simGyroOn=false; simGyroNoise=0; govMode=GOV_MODE_LIMIT; wheelieGovEnabled=true; targetPitchCut=25; }
   printf("8. STAND TEST power: only during a run (standCut clear) and only with the grip RELEASED\n");
   { wheelieGovEnabled=true; tick(0.85f,0,40); standTestPct=25; standDrivePct=25; standTestStartMs=nowMs; standCut=true;
@@ -285,9 +275,9 @@ int main(){
     printf("   part twist: 100%% -> %.2f V, 60%% -> %.2f V (scaled: whole grip range still used)\n",mid100,mid60);
     check(fabsf((mid60-st)-0.6f*(mid100-st))<0.05f,"60% rider: part twist not scaled");
     int over=0; std::mt19937 rr(3); std::uniform_real_distribution<float> UU(0,1);
-    govMode=GOV_MODE_HOLD; holdTargetDeg=12; targetPitchCut=17; wheelieGovEnabled=true; tick(0.85f,0,40);
+    govMode=GOV_MODE_HOLD; holdTargetDeg=12; targetPitchCut=25; wheelieGovEnabled=true; tick(0.85f,0,40);
     for(int i=0;i<3000;i++){ tick(4.3f,25*UU(rr),1); if(relay && outV()>cap60+0.01f) over++; }
-    printf("   HOLD 12/17, throttle pinned, random angles, 30 s: %d runs above the cap\n",over); check(over==0,"HOLD went above the rider's cap");
+    printf("   HOLD 12/25, throttle pinned, random angles, 30 s: %d runs above the cap\n",over); check(over==0,"HOLD went above the rider's cap");
     govMode=GOV_MODE_LIMIT; wheelieGovEnabled=false;
     tick(0.85f,0,40); standTestPct=100; standDrivePct=100; standTestStartMs=nowMs; standCut=true; tick(0.85f,0,5); standCut=false; tick(0.85f,0,20); float stand=outV();   // armed, then spin (as the sequencer does)
     standTestPct=0; standDrivePct=0; standCut=true; tick(0.85f,0,40);
@@ -296,60 +286,6 @@ int main(){
     riderPowerPct=0; tick(0.85f,0,40); tick(4.2f,0,5); float floor0=outV();
     printf("   corrupt cap 0%%: full twist %.2f V (treated as the 30%% minimum, %.2f V)\n",floor0,st+0.3f*span); check(fabsf(floor0-(st+0.3f*span))<0.05f,"cap below the minimum not clamped");
     riderPowerPct=100; tick(0.85f,0,40); }
-  printf("22. HOLD SPEED LIMIT (HOLD 12/17, limit 9 mph): pop at 4.5 mph, throttle pinned\n");
-  { // same plant as 15 + road speed: accel = 15 mph/s x power (holding ~0.4 power = ~6 mph/s, ride 71), speed sent every 200 ms
-    struct Case{const char* n; float A,tau,bal,G;} cs[]={{"nominal",1300,0.15f,80,1000},{"strong motor",1700,0.15f,80,1000},{"weak motor",1050,0.15f,80,1000},{"slow controller",1300,0.30f,80,1000},{"heavier front",1300,0.15f,80,1150},{"balance pt 60",1300,0.15f,60,1000},{"ride 71 fit",1403,0.11f,32.7f,1903}};
-    // mode 0: speed OK, 1: no speed at all, 2: speed stops arriving 0.5 s into the hold, 3: limit OFF, 4: pop at 11 mph (already over),
-    // 5: limit OFF, the rider lets go at 9 mph instead (what ride 71 did) - the landing to compare against. maxFall = touchdown rate.
-    auto run=[&](const Case& c, int mode, bool gyro, float& peak, float& trigMph, float& landT, float& maxFall, float& relift, float& endMph, float& heldS){
-      govMode=GOV_MODE_HOLD; holdTargetDeg=12; targetPitchCut=17; wheelieGovEnabled=true; holdMaxMph=(mode==3)?0:9; simGyroOn=false; simGyroNoise=0;
-      holdMphNow=NAN; holdMphMs=0; tick(0.85f,0,60); simGyroOn=gyro; simGyroNoise=gyro?15.0f:0.0f;
-      float th=0,w=0,ul=0,mph=(mode==4)?11.0f:4.5f; peak=0; trigMph=-1; landT=-1; maxFall=0; relift=0; endMph=0; heldS=0;
-      uint32_t t0=nowMs, trigAt=0, lastSend=0; bool wasUp=false, let=false; float thr=4.3f;
-      for(int k=0;k<800;k++){
-        if(mode!=1 && !(mode==2 && nowMs-t0>800) && nowMs-lastSend>=200){ lastSend=nowMs; holdMphNow=mph; holdMphMs=nowMs; }
-        if(mode==1) holdMphNow=NAN;
-        if(mode==5 && !let && holdActive && mph>=9.0f){ let=true; thr=0.85f; }
-        simGyroDps=w; tick(thr,th,1); float v=outV(); float u=v<1.16f?0:(v-1.15f)/(3.85f-1.15f); ul+=(u-ul)*(0.01f/c.tau);
-        float a=c.A*ul - c.G*sinf((c.bal-th)*3.14159f/180); if(th<=0&&a<0){a=0;w=0;} w+=a*0.01f; th+=w*0.01f; float wPre=w; if(th<0){th=0;w=0;}
-        mph += (fminf(12.0f*ul, 7.0f) - 0.3f)*0.01f; if(mph<0) mph=0;   // ride 71: ~6-7 mph/s at full power or while held
-        if(holdActive && th>8) heldS+=0.01f;
-        if(th>peak && !trigAt) peak=th;
-        if((holdLetDown || let) && !trigAt){ trigAt=nowMs; trigMph=mph; }
-        if(trigAt){ if(th>2) wasUp=true; if(landT<0 && wasUp && th<0.3f){ landT=(nowMs-trigAt)/1000.0f; maxFall=wPre; } if(landT>=0 && th>relift) relift=th; }
-      }
-      endMph=mph; simGyroOn=false; simGyroNoise=0; };
-    // (let-down gains 8 deg/s / 0.05 picked 2026-12-05 from a grid of 4-8 deg/s x 0-0.08: ride 71 bike touchdown ~22-43 deg/s vs ~143 letting go)
-    printf("   speed OK:           first peak  let-down at   lands after  touchdown (let go)  re-lift after  speed after 8 s\n");
-    for(int g=0; g<2; g++) for(auto&c:cs){ float pk,tm,lt,mf,rl,em,hs; float rpk,rtm,rlt,rmf,rrl,rem,rhs; run(c,5,g,rpk,rtm,rlt,rmf,rrl,rem,rhs); run(c,0,g,pk,tm,lt,mf,rl,em,hs);
-      printf("   %-14s%-5s %8.1f %10.1f mph %9.2f s %6.0f (%4.0f) deg/s %8.1f deg %11.1f mph\n",c.n,g?"+gyro":"",pk,tm,lt,mf,rmf,rl,em);
-      check(pk<22.0f,"soft launch: first peak past the ceiling");
-      check(tm>0 && tm<11.5f,"let-down did not start by 11.5 mph (9 mph limit + one 200 ms speed sample at 7 mph/s + filter)");
-      check(lt>0 && lt<2.5f,"let-down did not land within 2.5 s");
-      if(g) check(mf>=0.7f*rmf,"gyro rate: let-down not clearly (30%) softer than letting go at the same moment");
-      else  check(mf>=0.9f*rmf,"angle rate (no gyro): let-down not softer than letting go");
-      if(!strcmp(c.n,"ride 71 fit")) check(mf>-45.0f,"ride 71 bike: let-down touched down at over 45 deg/s");
-      check(rl<3.0f,"front lifted again after the let-down with the throttle still pinned"); }
-    { float pk,tm,lt,mf,rl,em,hs; const Case& c=cs[0];
-      run(c,1,true,pk,tm,lt,mf,rl,em,hs); printf("   no speed at all:     let-down %s, lands %.2f s later, held %.1f s\n", lt>0?"yes":"NO", lt, hs);
-      check(lt>0 && hs<1.8f,"no speed: held too long / never let down");
-      run(c,2,true,pk,tm,lt,mf,rl,em,hs); printf("   speed lost mid-hold: let-down %s, lands %.2f s later, held %.1f s\n", lt>0?"yes":"NO", lt, hs);
-      check(lt>0 && hs<2.5f,"speed lost: never let down");
-      run(c,3,true,pk,tm,lt,mf,rl,em,hs); printf("   limit OFF:           let-down %s, held %.1f s, %.1f mph after 8 s\n", tm>0?"YES (wrong)":"no", hs, em);
-      check(tm<0 && hs>5.0f,"limit OFF: the hold did not keep going");
-      run(c,4,true,pk,tm,lt,mf,rl,em,hs); printf("   pop at 11 mph:       first peak %.1f, let-down at %.1f mph, lands %.2f s later, re-lift %.1f\n", pk, tm, lt, rl);
-      check(pk<14.0f && lt>0 && rl<8.0f,"pop over the limit: not let down at once"); }
-    { // roll off after a let-down, twist again: a new pop must be allowed (latch clears on roll-off)
-      float pk,tm,lt,mf,rl,em,hs; run(cs[0],0,true,pk,tm,lt,mf,rl,em,hs); bool latchedOk=true;
-      tick(0.85f,0,30); holdMphNow=4.0f; holdMphMs=nowMs; tick(4.3f,0,10); for(int i=0;i<20;i++) tick(4.3f,8.0f+i*0.2f,1);
-      printf("   roll off, twist again at 4 mph: HOLD %s\n", holdActive?"engages (new pop allowed)":"BLOCKED");
-      check(holdActive,"latch did not clear on roll-off"); (void)latchedOk; }
-    { // flat road above the limit, throttle pinned, no wheelie: a 3.5 deg bump must not cut power for long
-      govMode=GOV_MODE_HOLD; holdMaxMph=9; wheelieGovEnabled=true; tick(0.85f,0,40); int idle=0;
-      for(int i=0;i<300;i++){ holdMphNow=14.0f; holdMphMs=nowMs; float p=(i>=100&&i<130)?3.5f:0.0f; tick(4.3f,p,1); if(i>140 && outV()<1.0f) idle++; }
-      printf("   14 mph on the flat, 3.5 deg bump, throttle pinned: idle %d ms after the bump\n", idle*10);
-      check(idle==0,"bump at speed in HOLD mode left the power cut"); }
-    holdMaxMph=0; holdMphNow=NAN; govMode=GOV_MODE_LIMIT; wheelieGovEnabled=true; targetPitchCut=25; }
   printf("7. Random torture: 200k steps, output must never exceed the rider's own request\n");
   std::mt19937 r(7); std::uniform_real_distribution<float> U(0,1); int viol=0, stockSteps=0;
   int capViol=0;

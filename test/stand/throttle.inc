@@ -184,7 +184,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
             govRecovering = false; holdActive = false; holdLandRamp = false;
             govPredicted = relativePitch;
         }
-        // ---- 22 DEG CEILING (always on while the dash drives the throttle: GOV ON or OFF, not BYPASS) ----
+        // ---- 30 DEG CEILING (always on while the dash drives the throttle: GOV ON or OFF, not BYPASS) ----
         // A hard snap keeps rotating long after power is cut (ride_0005: 82 deg, ride_0007: 63 deg with the
         // throttle already closed), so the ceiling acts on angle + rate*0.6 s + rate^2/600. Replayed on every
         // logged pop: the five that went past 45 get cut at 9-19 deg; easy lifts are left alone. Fast pops
