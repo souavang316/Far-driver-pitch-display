@@ -115,6 +115,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
         float request = finalOutputVoltage;
         static float holdI = HOLD_BASE;
         static bool holdLandRamp = false;
+        static bool liftClimb = false;                                     // LIFT is metering the climb (HOLD mode only)
         if (wheelieGovEnabled && govMode == GOV_MODE_HOLD) {
             // ---------------- WHEELIE HOLD ----------------
             // Below (target - 9): rider has full, instant throttle to pop it up (only a hard cut at the cutoff).
@@ -125,9 +126,10 @@ void readThrottleAndDriveDAC(float relativePitch) {
             float tgt = fminf(holdTargetDeg, targetPitchCut - 3.0f);
             float engage = fmaxf(tgt - HOLD_ENGAGE_BELOW, 3.0f);
             govPredicted = rel + fmaxf(0.0f, rateF) * HOLD_CUT_LEAD_S;
-            // LIFT: with a near-full twist, take over as soon as the front is 2 deg up and meter the climb
-            static bool liftClimb = false;
-            if (!holdActive && liftOn && reqFrac >= LIFT_REQ && rel >= LIFT_START_DEG && rel < tgt - LIFT_HANDOVER_DEG) {
+            // LIFT: with a near-full twist, take over as soon as the front is 1 deg up and meter the climb.
+            // "Full twist" = the GRIP position, not the request: a rider capped at 60 % power still arms it
+            // with a full twist (the climb's output stays under the hand, so under the cap too).
+            if (!holdActive && liftOn && pos >= LIFT_REQ && rel >= LIFT_START_DEG && rel < tgt - LIFT_HANDOVER_DEG && rateF >= LIFT_ARM_DPS) {
                 holdActive = true; liftClimb = true; holdI = LIFT_BASE; holdLandRamp = false;
             }
             if (!holdActive && rel >= engage && reqFrac >= HOLD_EXIT_REQ) { holdActive = true; holdI = HOLD_BASE; }
@@ -163,7 +165,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
             }
             govRecovering = false;
         } else if (wheelieGovEnabled) {
-            holdActive = false; holdLandRamp = false;
+            holdActive = false; holdLandRamp = false; liftClimb = false; liftClimbing = false;
             // Look-ahead only once the front is really up: on the ground, bumps/landings make short rate
             // spikes that must not trim power. Trim zone never starts below GOV_ZONE_FLOOR_DEG, so a low
             // cutoff can't eat into normal riding (cut 10 used to trim from 0 deg = always).
@@ -198,7 +200,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
             }
             if (finalOutputVoltage >= request - 0.02f) govRecovering = false;       // caught up with the rider
         } else {
-            govRecovering = false; holdActive = false; holdLandRamp = false;
+            govRecovering = false; holdActive = false; holdLandRamp = false; liftClimb = false; liftClimbing = false;
             govPredicted = relativePitch;
         }
         // ---- 30 DEG CEILING (always on while the dash drives the throttle: GOV ON or OFF, not BYPASS) ----

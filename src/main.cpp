@@ -166,6 +166,7 @@ static volatile uint16_t dacIdleCodeCache = 0;   // idle DAC code, refreshed by 
 #define LIFT_KR             0.020f  // power fraction per deg/s the climb is behind (+) / ahead (-) of that schedule
 #define LIFT_KI             0.010f  // the climb's base power learns what this bike needs (per deg/s per s)
 #define LIFT_BASE           0.60f   // first guess of the base power when the climb starts
+#define LIFT_ARM_DPS        5.0f    // ...and only while the front is really coming up (angle noise / a hill alone never arms it)
 #define LIFT_HANDOVER_DEG   1.0f    // this close to the target, the HOLD balance takes over (base power carried over)
 #define HOLD_EXIT_REQ       0.12f   // rider throttle under 12% = rolled off: hand control back instantly
 #define HOLD_KP             0.020f  // power fraction per degree below target
@@ -195,7 +196,7 @@ volatile bool govRateFromGyro = false;                       // the rate above c
 uint8_t govMode = GOV_MODE_LIMIT;      // LIMIT = ceiling + cut (classic) / HOLD = balance the wheelie at holdTargetDeg
 float   holdTargetDeg = 15.0f;         // HOLD mode target angle (rider-adjustable on the GOVERNOR page)
 bool    holdActive = false;
-bool    liftOn = false;                    // LIFT (wheelie page, HOLD mode): the dash meters the climb to the HOLD angle. RAM only, OFF at boot
+bool    liftOn = false;                    // LIFT (wheelie page, HOLD mode): the dash meters the climb to the HOLD angle. Saved per rider (riderGov.lift)
 volatile bool liftClimbing = false;        // LIFT climb in progress (display / log)
 bool    ceilingCut = false;            // GOV_CEILING_DEG ceiling currently cutting (log / display)            // HOLD controller currently balancing (for log / display)
 #define THROTTLE_FAULT_HI_V 4.85f                // above a hall throttle's ~4.2-4.4 V max: signal pulled toward 5 V
@@ -1107,7 +1108,7 @@ unsigned long cutDirtyAt = 0;
 
 // ---------------- RIDERS (2026-12-04) ----------------
 // Each rider has a name, a max power and their own governor settings (on/off, LIMIT/HOLD, cutoff,
-// HOLD angle). The dash starts with whoever rode last; RIDERS (settings hub) switches. Any governor
+// HOLD angle, LIFT). The dash starts with whoever rode last; RIDERS (settings hub) switches. Any governor
 // change made on the GOVERNOR page is saved into the selected rider (savePitchCut).
 // Max power is a DASH throttle cap: the rider's twist is scaled to it and the dash's output is
 // clamped to it (readThrottleAndDriveDAC). It cannot act on the stock path (relay off: DAC fault or
@@ -1118,7 +1119,7 @@ char    riderName[RIDER_N][RIDER_NAME_LEN];
 uint8_t riderPct[RIDER_N];
 uint8_t riderCur = 0;
 volatile uint8_t riderPowerPct = 100;
-struct RiderGov { float cut, hold; bool on; uint8_t mode; };
+struct RiderGov { float cut, hold; bool on; uint8_t mode; bool lift; };
 static RiderGov riderGov[RIDER_N];
 static bool ridersReady = false;           // slots loaded: savePitchCut may write the selected one
 static void riderClamp(int i) {
@@ -1128,14 +1129,15 @@ static void riderClamp(int i) {
     g.cut  = constrain(g.cut, CUT_MIN, CUT_MAX);
     g.hold = constrain(g.hold, HOLD_MIN_DEG, fminf(HOLD_MAX_DEG, g.cut - 3.0f));
     g.mode = g.mode == GOV_MODE_HOLD ? GOV_MODE_HOLD : GOV_MODE_LIMIT;
+    if (g.mode != GOV_MODE_HOLD) g.lift = false;     // LIFT only exists in HOLD
     riderPct[i] = (uint8_t)constrain((int)riderPct[i], RIDER_PWR_MIN, 100);
     if (!profNameOk(riderName[i])) { if (i == 0) snprintf(riderName[i], RIDER_NAME_LEN, "DEFAULT"); else snprintf(riderName[i], RIDER_NAME_LEN, "RIDER-%d", i + 1); }
 }
-// A NEW rider starts here: governed, LIMIT 12 deg (HOLD 9 if switched), 60 % power.
+// A NEW rider starts here: governed, LIMIT 12 deg (HOLD 9 if switched), LIFT off, 60 % power.
 static void riderDefaults(int i) {
     snprintf(riderName[i], RIDER_NAME_LEN, "RIDER-%d", i + 1);
     riderPct[i] = 60;
-    riderGov[i] = { 12.0f, 9.0f, true, (uint8_t)GOV_MODE_LIMIT };
+    riderGov[i] = { 12.0f, 9.0f, true, (uint8_t)GOV_MODE_LIMIT, false };
 }
 static void riderSaveSlot(int i) {
     char k[4] = { 0, (char)('0' + i), 0, 0 };
@@ -1146,6 +1148,7 @@ static void riderSaveSlot(int i) {
     k[0] = 'h'; prefs.putFloat(k, riderGov[i].hold);
     k[0] = 'e'; prefs.putBool(k, riderGov[i].on);
     k[0] = 'm'; prefs.putUChar(k, riderGov[i].mode);
+    k[0] = 'l'; prefs.putBool(k, riderGov[i].lift);
     prefs.putUChar("cur", riderCur);
     prefs.end();
 }
@@ -1153,7 +1156,7 @@ void riderGovSummary(int i, char* out, int n) {
     if (i < 0 || i >= RIDER_N) { if (n) out[0] = 0; return; }
     const RiderGov& g = riderGov[i];
     if (!g.on) snprintf(out, n, "GOV OFF");
-    else if (g.mode == GOV_MODE_HOLD) snprintf(out, n, "HOLD %.0f/%.0f", g.hold, g.cut);
+    else if (g.mode == GOV_MODE_HOLD) snprintf(out, n, "HOLD %.0f/%.0f%s", g.hold, g.cut, g.lift ? " LIFT" : "");
     else snprintf(out, n, "LIMIT %.0f", g.cut);
 }
 // selected rider's settings -> the live governor + throttle cap
@@ -1161,6 +1164,7 @@ static void riderApply(int i) {
     riderCur = (uint8_t)i;
     const RiderGov& g = riderGov[i];
     targetPitchCut = g.cut; holdTargetDeg = g.hold; wheelieGovEnabled = g.on; govMode = g.mode;
+    liftOn = g.lift && g.mode == GOV_MODE_HOLD;
     editPitchCut = targetPitchCut; editGovEnabled = wheelieGovEnabled;
     riderPowerPct = riderPct[i];
 }
@@ -1173,7 +1177,7 @@ void savePitchCut() {
     prefs.putFloat("hold_deg", holdTargetDeg);
     prefs.end();
     if (ridersReady && riderCur < RIDER_N) {        // the selected rider keeps these governor settings
-        riderGov[riderCur] = { targetPitchCut, holdTargetDeg, wheelieGovEnabled, govMode };
+        riderGov[riderCur] = { targetPitchCut, holdTargetDeg, wheelieGovEnabled, govMode, liftOn };
         riderClamp(riderCur); riderSaveSlot(riderCur);
     }
 }
@@ -1185,8 +1189,8 @@ static void ridersLoad() {
     char k[4] = { 0, 0, 0, 0 };
     for (int i = 0; i < RIDER_N; i++) {
         k[1] = (char)('0' + i);
-        RiderGov d = (i == 0) ? RiderGov{ targetPitchCut, holdTargetDeg, wheelieGovEnabled, govMode }
-                              : RiderGov{ 12.0f, 9.0f, true, (uint8_t)GOV_MODE_LIMIT };
+        RiderGov d = (i == 0) ? RiderGov{ targetPitchCut, holdTargetDeg, wheelieGovEnabled, govMode, false }
+                              : RiderGov{ 12.0f, 9.0f, true, (uint8_t)GOV_MODE_LIMIT, false };
         char dn[RIDER_NAME_LEN]; if (i == 0) snprintf(dn, sizeof(dn), "DEFAULT"); else snprintf(dn, sizeof(dn), "RIDER-%d", i + 1);
         k[0] = 'n'; String nm = prefs.getString(k, dn); snprintf(riderName[i], RIDER_NAME_LEN, "%s", nm.c_str());
         k[0] = 'p'; riderPct[i] = prefs.getUChar(k, i == 0 ? 100 : 60);
@@ -1194,6 +1198,7 @@ static void ridersLoad() {
         k[0] = 'h'; riderGov[i].hold = prefs.getFloat(k, d.hold);
         k[0] = 'e'; riderGov[i].on   = prefs.getBool(k, d.on);
         k[0] = 'm'; riderGov[i].mode = prefs.getUChar(k, d.mode);
+        k[0] = 'l'; riderGov[i].lift = prefs.getBool(k, d.lift);
         riderClamp(i);
     }
     riderCur = prefs.getUChar("cur", 0) % RIDER_N;
@@ -1850,6 +1855,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
         float request = finalOutputVoltage;
         static float holdI = HOLD_BASE;
         static bool holdLandRamp = false;
+        static bool liftClimb = false;                                     // LIFT is metering the climb (HOLD mode only)
         if (wheelieGovEnabled && govMode == GOV_MODE_HOLD) {
             // ---------------- WHEELIE HOLD ----------------
             // Below (target - 9): rider has full, instant throttle to pop it up (only a hard cut at the cutoff).
@@ -1860,9 +1866,10 @@ void readThrottleAndDriveDAC(float relativePitch) {
             float tgt = fminf(holdTargetDeg, targetPitchCut - 3.0f);
             float engage = fmaxf(tgt - HOLD_ENGAGE_BELOW, 3.0f);
             govPredicted = rel + fmaxf(0.0f, rateF) * HOLD_CUT_LEAD_S;
-            // LIFT: with a near-full twist, take over as soon as the front is 2 deg up and meter the climb
-            static bool liftClimb = false;
-            if (!holdActive && liftOn && reqFrac >= LIFT_REQ && rel >= LIFT_START_DEG && rel < tgt - LIFT_HANDOVER_DEG) {
+            // LIFT: with a near-full twist, take over as soon as the front is 1 deg up and meter the climb.
+            // "Full twist" = the GRIP position, not the request: a rider capped at 60 % power still arms it
+            // with a full twist (the climb's output stays under the hand, so under the cap too).
+            if (!holdActive && liftOn && pos >= LIFT_REQ && rel >= LIFT_START_DEG && rel < tgt - LIFT_HANDOVER_DEG && rateF >= LIFT_ARM_DPS) {
                 holdActive = true; liftClimb = true; holdI = LIFT_BASE; holdLandRamp = false;
             }
             if (!holdActive && rel >= engage && reqFrac >= HOLD_EXIT_REQ) { holdActive = true; holdI = HOLD_BASE; }
@@ -1898,7 +1905,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
             }
             govRecovering = false;
         } else if (wheelieGovEnabled) {
-            holdActive = false; holdLandRamp = false;
+            holdActive = false; holdLandRamp = false; liftClimb = false; liftClimbing = false;
             // Look-ahead only once the front is really up: on the ground, bumps/landings make short rate
             // spikes that must not trim power. Trim zone never starts below GOV_ZONE_FLOOR_DEG, so a low
             // cutoff can't eat into normal riding (cut 10 used to trim from 0 deg = always).
@@ -1933,7 +1940,7 @@ void readThrottleAndDriveDAC(float relativePitch) {
             }
             if (finalOutputVoltage >= request - 0.02f) govRecovering = false;       // caught up with the rider
         } else {
-            govRecovering = false; holdActive = false; holdLandRamp = false;
+            govRecovering = false; holdActive = false; holdLandRamp = false; liftClimb = false; liftClimbing = false;
             govPredicted = relativePitch;
         }
         // ---- 30 DEG CEILING (always on while the dash drives the throttle: GOV ON or OFF, not BYPASS) ----
@@ -3007,11 +3014,12 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             else { editCtrlTemp = targetCtrlTemp; editMtrTemp = targetMtrTemp; currentWindow = WIN_TEMP_TUNE; return; }
         }
     } else if (currentWindow == WIN_WHEELIE) {
-        if (tx == 250 && ty == 170) {                                   // LIFT on / off (HOLD mode only, RAM only)
+        if (tx == 250 && ty == 170) {                                   // LIFT on / off (HOLD mode only, saved in the rider)
             tapRequireLift = true;
             if (govMode != GOV_MODE_HOLD) { toast("LIFT WORKS IN HOLD MODE"); return; }
             liftOn = !liftOn;
             eventLog("LIFT: %s (HOLD %.0f deg, cutoff %.0f deg)", liftOn ? "ON" : "OFF", holdTargetDeg, targetPitchCut);
+            savePitchCut();                                             // the selected rider keeps it
             toast(liftOn ? "LIFT ON: ROLL, THEN TWIST FULLY - DASH BRINGS IT UP. ROLL OFF = DOWN" : "LIFT OFF");
             return;
         }

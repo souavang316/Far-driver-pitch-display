@@ -140,7 +140,7 @@ extern volatile uint8_t standTestPct;   // STAND TEST fixed-throttle % (0 = off)
 extern uint8_t  govMode;
 extern float    holdTargetDeg;
 extern bool     holdActive;
-extern bool     liftOn;           // LIFT button (wheelie page, HOLD mode), RAM only
+extern bool     liftOn;           // LIFT button (wheelie page, HOLD mode), saved per rider
 extern volatile bool liftClimbing;
 extern bool     ceilingCut;
 extern char     riderName[RIDER_N][RIDER_NAME_LEN];
