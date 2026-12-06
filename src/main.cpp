@@ -243,7 +243,7 @@ static bool isPage(ActiveWindow w) {
     switch (w) {
         case WIN_DASHBOARD: case WIN_SIMPLE: case WIN_WHEELIE: case WIN_TRAINER: case WIN_ENERGY:
         case WIN_TRIP: case WIN_MUSIC: case WIN_LINK: case WIN_SOUND: case WIN_FD_SETTINGS: case WIN_SETTINGS:
-        case WIN_SDCARD: case WIN_PROFILES: case WIN_RIDERS:
+        case WIN_SDCARD: case WIN_PROFILES: case WIN_RIDERS: case WIN_TESTS:
             return true;
         default: return false;
     }
@@ -2979,38 +2979,6 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             else { editCtrlTemp = targetCtrlTemp; editMtrTemp = targetMtrTemp; currentWindow = WIN_TEMP_TUNE; return; }
         }
     } else if (currentWindow == WIN_WHEELIE) {
-        if (tx == 250 && ty == 100) {                                   // AUTO TEST: start / stop the 6-spin sequence
-            tapRequireLift = true;
-            if (standAutoRunning()) { standAutoStop("stopped by rider"); return; }
-            if (govMode != GOV_MODE_LIMIT) return;
-            if (!angleFresh()) { eventLog("AUTO TEST: refused - no frame-sensor angle"); toast("AUTO TEST: NO FRAME SENSOR ANGLE"); return; }
-            if (throttleBypass || relPitchNow() > STAND_FRONT_UP_DEG) { toast("AUTO TEST: FRONT MUST BE DOWN, NO BYPASS"); return; }
-            if (!fd.commsActive) { eventLog("AUTO TEST: refused - controller link off (no rpm)"); toast("NO CONTROLLER LINK: TURN ON CTRL BT (LINK SCREEN) FIRST"); return; }
-            standAutoStart(0);
-            return;
-        }
-        if (tx == 250 && (ty == 120 || ty == 140 || ty == 160)) {       // GROUND REGEN (120) / GROUND EASE (140) / ANGLE TEST (160): one run per tap
-            tapRequireLift = true;
-            if (standAutoRunning()) { standAutoStop("stopped by rider"); return; }
-            if (govMode != GOV_MODE_LIMIT) return;
-            if (!angleFresh()) { eventLog("GROUND TEST: refused - no frame-sensor angle"); toast("GROUND TEST: NO FRAME SENSOR ANGLE"); return; }
-            if (throttleBypass || relPitchNow() > STAND_FRONT_UP_DEG) { toast("GROUND TEST: FRONT MUST BE DOWN, NO BYPASS"); return; }
-            if (!fd.commsActive) { eventLog("GROUND TEST: refused - controller link off (no rpm)"); toast("NO CONTROLLER LINK: TURN ON CTRL BT (LINK SCREEN) FIRST"); return; }
-            if (fd.motorRPM >= AUTO_STOP_RPM) { toast("GROUND TEST: COME TO A STOP FIRST"); return; }
-            if (!(ty == 160 ? angleTargetRpm() : standSelGndRpmGet())) { eventLog("GROUND TEST: refused - no plausible wheel settings from the controller (%.4f mph/rpm)", fdMphPerRpm());
-                                        toast("GROUND TEST: NO WHEEL SIZE FROM CONTROLLER - CHECK TIRE / RATIO IN THE APP"); return; }
-            standAutoStart(ty == 120 ? 1 : ty == 140 ? 2 : 3);
-            return;
-        }
-        if (tx == 250 && ty == 80) {                                    // STAND TEST: OFF -> 25 -> 50 -> 75 -> OFF (LIMIT mode only)
-            tapRequireLift = true;
-            if (standAutoRunning()) { toast("STOP THE TEST FIRST"); return; }
-            if (govMode != GOV_MODE_LIMIT) return;
-            standPresetIdx = (standPresetIdx + 1) % (sizeof(STAND_PRESETS) / sizeof(STAND_PRESETS[0]));   // selects only - no power until a run
-            { static char m[96]; const StandPreset& P = STAND_PRESETS[standPresetIdx];
-              snprintf(m, sizeof(m), "TEST SPEED: HOLD %u RPM (STAND) / %u MPH = %u RPM (GROUND), MAX %u%% THROTTLE", P.standRpm, P.gndMph, (unsigned)standSelGndRpmGet(), P.pct); toast(m); }
-            return;
-        }
         if (tx >= 240 && tx <= 260 && ty >= 10 && ty <= 70) {           // MODE / HOLD - / HOLD +
             tapRequireLift = true;
             if (ty < 30) {
@@ -3051,6 +3019,44 @@ static void handleTapInner(int16_t tx, int16_t ty) {
             toastMessage = extSeen ? "BIKE LEVEL, THEN TAP" : "NO FRAME SENSOR"; showSaveToast = true; toastTimer = millis(); return;
         }
         if (tx <= 96 && ty >= 114) { toastMessage = zeroAngle(); showSaveToast = true; toastTimer = millis(); return; }
+    } else if (currentWindow == WIN_TESTS) {                           // TESTS page (stand x8, test speed, ground, ANGLE TEST)
+        if (tx == 250 && ty == 100) {                                   // AUTO TEST: start / stop the 6-spin sequence
+            tapRequireLift = true;
+            if (standAutoRunning()) { standAutoStop("stopped by rider"); return; }
+            if (govMode != GOV_MODE_LIMIT) { toast("TESTS NEED LIMIT MODE: SET IT ON THE GOVERNOR PAGE"); return; }
+            if (riderPowerPct < 100) { eventLog("TEST: refused - rider %s has a %u%% power cap (test power would be clamped)", riderName[riderCur], (unsigned)riderPowerPct);
+                                       toast("TESTS NEED A 100% POWER RIDER (RIDERS PAGE)"); return; }
+            if (!angleFresh()) { eventLog("AUTO TEST: refused - no frame-sensor angle"); toast("AUTO TEST: NO FRAME SENSOR ANGLE"); return; }
+            if (throttleBypass || relPitchNow() > STAND_FRONT_UP_DEG) { toast("AUTO TEST: FRONT MUST BE DOWN, NO BYPASS"); return; }
+            if (!fd.commsActive) { eventLog("AUTO TEST: refused - controller link off (no rpm)"); toast("NO CONTROLLER LINK: TURN ON CTRL BT (LINK SCREEN) FIRST"); return; }
+            standAutoStart(0);
+            return;
+        }
+        if (tx == 250 && (ty == 120 || ty == 140 || ty == 160)) {       // GROUND REGEN (120) / GROUND EASE (140) / ANGLE TEST (160): one run per tap
+            tapRequireLift = true;
+            if (standAutoRunning()) { standAutoStop("stopped by rider"); return; }
+            if (govMode != GOV_MODE_LIMIT) { toast("TESTS NEED LIMIT MODE: SET IT ON THE GOVERNOR PAGE"); return; }
+            if (riderPowerPct < 100) { eventLog("TEST: refused - rider %s has a %u%% power cap (test power would be clamped)", riderName[riderCur], (unsigned)riderPowerPct);
+                                       toast("TESTS NEED A 100% POWER RIDER (RIDERS PAGE)"); return; }
+            if (!angleFresh()) { eventLog("GROUND TEST: refused - no frame-sensor angle"); toast("GROUND TEST: NO FRAME SENSOR ANGLE"); return; }
+            if (throttleBypass || relPitchNow() > STAND_FRONT_UP_DEG) { toast("GROUND TEST: FRONT MUST BE DOWN, NO BYPASS"); return; }
+            if (!fd.commsActive) { eventLog("GROUND TEST: refused - controller link off (no rpm)"); toast("NO CONTROLLER LINK: TURN ON CTRL BT (LINK SCREEN) FIRST"); return; }
+            if (fd.motorRPM >= AUTO_STOP_RPM) { toast("GROUND TEST: COME TO A STOP FIRST"); return; }
+            if (!(ty == 160 ? angleTargetRpm() : standSelGndRpmGet())) { eventLog("GROUND TEST: refused - no plausible wheel settings from the controller (%.4f mph/rpm)", fdMphPerRpm());
+                                        toast("GROUND TEST: NO WHEEL SIZE FROM CONTROLLER - CHECK TIRE / RATIO IN THE APP"); return; }
+            standAutoStart(ty == 120 ? 1 : ty == 140 ? 2 : 3);
+            return;
+        }
+        if (tx == 250 && ty == 80) {                                    // STAND TEST: OFF -> 25 -> 50 -> 75 -> OFF (LIMIT mode only)
+            tapRequireLift = true;
+            if (standAutoRunning()) { toast("STOP THE TEST FIRST"); return; }
+            if (govMode != GOV_MODE_LIMIT) { toast("TESTS NEED LIMIT MODE: SET IT ON THE GOVERNOR PAGE"); return; }
+            standPresetIdx = (standPresetIdx + 1) % (sizeof(STAND_PRESETS) / sizeof(STAND_PRESETS[0]));   // selects only - no power until a run
+            { static char m[96]; const StandPreset& P = STAND_PRESETS[standPresetIdx];
+              snprintf(m, sizeof(m), "TEST SPEED: HOLD %u RPM (STAND) / %u MPH = %u RPM (GROUND), MAX %u%% THROTTLE", P.standRpm, P.gndMph, (unsigned)standSelGndRpmGet(), P.pct); toast(m); }
+            return;
+        }
+        return;
     } else if (currentWindow == WIN_PITCH_TUNE) {
         if (ty >= 48 && ty <= 100) {
             if (calStep != 0 && tx < 400) return;               // top row is the calibration guide right now
@@ -3706,7 +3712,7 @@ void loop() {
     if (fdWriteTakeStatusChange()) toast(fdWriteStatus());
     { uint8_t md; if (fdRegenTakeRemembered(md)) {                     // REGEN OFF succeeded: keep the old mode for REGEN ON
         Preferences pp; pp.begin("regen", false); pp.putUChar("mode", md); pp.end(); } }
-    if (standAutoRunning() && currentWindow != WIN_WHEELIE) standAutoStop("left the screen");
+    if (standAutoRunning() && currentWindow != WIN_TESTS) standAutoStop("left the screen");
     if (standTestPct && !standAutoRunning()) { standCut = true; standTestPct = 0; guardLatch = true; }   // never armed without a run
     accelTiltTick(millis(), fd.motorRPM, fd.commsActive ? fdMemMs[0xE2] : 0, fdMphPerRpm());
     speedSrcOk = fd.commsActive && fdMphPerRpm() > 0.0f;   // before the sequencer reads it

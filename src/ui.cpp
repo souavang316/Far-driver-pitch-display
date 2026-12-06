@@ -324,7 +324,7 @@ static lv_obj_t* mkScreen() {
 // ---------------------------------------------------------- touch zones ----
 // Each zone: a rectangle on the 480x320 screen + the legacy (640x172) point to feed handleTap().
 struct Zone { int16_t x, y, w, h, lx, ly; lv_obj_t* obj; };   // obj: the button; a HIDDEN button's zone is skipped
-#define MAX_ZONES 32
+#define MAX_ZONES 48              // keyboard needs 41 (OK + 38 keys + DEL + close); 32 left 9 keys dead
 static Zone  (*ZN)[MAX_ZONES] = nullptr;      // [WIN_COUNT][MAX_ZONES], allocated in PSRAM by uiInit (saves ~11 KB of internal RAM for Bluetooth)
 static uint8_t ZC[WIN_COUNT];
 
@@ -549,7 +549,7 @@ static struct {
     ArcGauge g;
     lv_obj_t *cutNear, *pitch, *stat, *tare, *setVal, *rider;
     lv_obj_t *thrLbl, *thrOut, *thrIn;
-    Btn gov, mode, hMinus, hPlus, test, autoT, gCoast, gBrake, gAngle;
+    Btn gov, mode, hMinus, hPlus, tests;
     lv_obj_t *holdLbl, *holdVal;
     lv_obj_t *mph;
 } W;
@@ -602,13 +602,59 @@ static void buildWheelie() {
     W.holdVal = mkLabel(s, 392, 158, F_LG, C_WHITE, "", 84, LV_TEXT_ALIGN_CENTER);
     W.hMinus  = btnZ(W_, s, 392, 196, 40, 44, C_BTN, C_CYAN, C_CYAN, F_LG, "-", 250, 40);
     W.hPlus   = btnZ(W_, s, 436, 196, 40, 44, C_BTN, C_CYAN, C_CYAN, F_LG, "+", 250, 60);
-    // STAND TEST (LIMIT mode only; sits where the HOLD AT readout is in HOLD mode)
-    W.test    = btnZ(W_, s, 392, 142, 84, 48, C_BTN, C_YELLOW, C_YELLOW, F_SM, "PWR: 25%", 250, 80);
-    W.autoT   = btnZ(W_, s, 392, 196, 84, 44, C_BTN, C_ORANGE, C_ORANGE, F_SM, "STAND x8", 250, 100);
-    // GROUND tests (left side, LIMIT mode only): one rolling run per tap, rider on the bike
-    W.gCoast  = btnZ(W_, s, 6, 96, 96, 48, C_BTN, C_LIME, C_LIME, F_SM, "GND REGEN", 250, 120);
-    W.gBrake  = btnZ(W_, s, 6, 152, 96, 48, C_BTN, C_RED, C_RED, F_SM, "GND EASE", 250, 140);
-    W.gAngle  = btnZ(W_, s, 6, 204, 96, 42, C_BTN, C_CYAN, C_CYAN, F_SM, "ANGLE TEST", 250, 160);
+    // left column: the TESTS page (stand x8, test speed, ground REGEN / EASE, ANGLE TEST)
+    W.tests   = btnZ(W_, s, 6, 186, 96, 54, C_BTN, C_ORANGE, C_ORANGE, F_SM, "TESTS", NAV_TO(WIN_TESTS), 0);
+}
+
+// ============================================================================
+// SCREEN: TESTS (WIN_TESTS) - stand x8, ground REGEN / EASE, ANGLE TEST.
+// Leaving this page stops a running test. Tests need the governor in LIMIT mode and a 100 % rider.
+// ============================================================================
+bool angleFresh(); bool standAutoRunning(); uint8_t standAutoRun(); const char* standAutoPhase(); uint8_t standAutoGround();
+uint16_t standSelRpmGet(); uint8_t standSelGndMphGet();   // main.cpp
+static struct {
+    lv_obj_t *stat, *ang, *mph, *rpm, *note;
+    Btn speed, autoT, gCoast, gBrake, gAngle;
+} TS;
+static void buildTests() {
+    const ActiveWindow W_ = WIN_TESTS;
+    lv_obj_t* s = scr[W_] = mkScreen();
+    mkHeader(s, W_, "TESTS");
+    TS.stat = mkLabel(s, 12, 50, F_LG, C_GRAY, "", 222);
+    mkLabel(s, 12, 92, F_SM, C_GRAY, "ANGLE");
+    TS.ang  = mkLabel(s, 6, 106, F_N56, C_LIME, "0.0", 200, LV_TEXT_ALIGN_CENTER);
+    mkLabel(s, 186, 140, F_SM, C_GRAY, "DEG");
+    TS.mph  = mkLabel(s, 6, 178, F_B32, C_WHITE, "-- MPH", 222, LV_TEXT_ALIGN_CENTER);
+    TS.rpm  = mkLabel(s, 6, 216, F_MD, C_GRAY, "", 222, LV_TEXT_ALIGN_CENTER);
+    TS.speed  = btnZ(W_, s, 240, 48, 234, 58, C_BTN, C_YELLOW, C_YELLOW, F_SM, "", 250, 80);
+    TS.autoT  = btnZ(W_, s, 240, 114, 114, 58, C_BTN, C_ORANGE, C_ORANGE, F_SM, "STAND x8", 250, 100);
+    TS.gCoast = btnZ(W_, s, 360, 114, 114, 58, C_BTN, C_LIME, C_LIME, F_SM, "GND REGEN", 250, 120);
+    TS.gBrake = btnZ(W_, s, 240, 180, 114, 58, C_BTN, C_RED, C_RED, F_SM, "GND EASE", 250, 140);
+    TS.gAngle = btnZ(W_, s, 360, 180, 114, 58, C_BTN, C_CYAN, C_CYAN, F_SM, "ANGLE TEST", 250, 160);
+    TS.note = mkLabel(s, 12, 252, F_SM, C_GRAY, "", 462);
+}
+static void updateTests(float pitch) {
+    setTextF(TS.ang, "%.1f", pitch); setTextCol(TS.ang, angleFresh() ? C_LIME : C_GRAY);
+    {   static int lastMph = -2;
+        int m = fd.commsActive ? (int)lroundf(constrain(fd.vehicleSpeed, 0.0f, 199.0f)) : -1;
+        if (m != lastMph) { lastMph = m; if (m < 0) setText(TS.mph, "-- MPH"); else setTextF(TS.mph, "%d MPH", m); } }
+    if (fd.commsActive) setTextF(TS.rpm, "%u RPM", (unsigned)fd.motorRPM); else setText(TS.rpm, "NO CONTROLLER LINK");
+    {   static char tb[40]; snprintf(tb, sizeof(tb), "TEST SPEED\n%u RPM  /  GND %u MPH", (unsigned)standSelRpmGet(), (unsigned)standSelGndMphGet());
+        styleBtn(TS.speed, C_BTN, C_YELLOW, C_YELLOW, tb); }
+    bool ar = standAutoRunning(); uint8_t gm = standAutoGround(); bool st = ar && !gm;
+    styleBtn(TS.autoT, st ? C_ORANGE : C_BTN, C_ORANGE, st ? C_INK : C_ORANGE, st ? "STOP" : "STAND x8");
+    styleBtn(TS.gCoast, gm == 1 ? C_LIME : C_BTN, C_LIME, gm == 1 ? C_INK : C_LIME, gm == 1 ? "STOP" : "GND REGEN");
+    styleBtn(TS.gBrake, gm == 2 ? C_RED : C_BTN, C_RED, gm == 2 ? C_INK : C_RED, gm == 2 ? "STOP" : "GND EASE");
+    styleBtn(TS.gAngle, gm == 3 ? C_CYAN : C_BTN, C_CYAN, gm == 3 ? C_INK : C_CYAN, gm == 3 ? "STOP" : "ANGLE TEST");
+    if (govOffline) { setText(TS.stat, "GOV OFFLINE!"); setTextCol(TS.stat, C_RED); }
+    else if (ar && gm == 3) { setTextF(TS.stat, "ANGLE %s", standAutoPhase()); setTextCol(TS.stat, C_ORANGE); }
+    else if (ar && gm) { setTextF(TS.stat, "GND %s %s", gm == 2 ? "EASE" : "REGEN", standAutoPhase()); setTextCol(TS.stat, C_ORANGE); }
+    else if (ar) { setTextF(TS.stat, "AUTO %u/8 %s", (unsigned)standAutoRun(), standAutoPhase()); setTextCol(TS.stat, C_ORANGE); }
+    else { setText(TS.stat, "READY"); setTextCol(TS.stat, C_GRAY); }
+    if (govMode != GOV_MODE_LIMIT) { setText(TS.note, "GOVERNOR IS IN HOLD MODE: SET LIMIT ON THE GOVERNOR PAGE TO TEST"); setTextCol(TS.note, C_YELLOW); }
+    else if (throttleBypass) { setText(TS.note, "BYPASS IS ON: TESTS NEED THE DASH THROTTLE"); setTextCol(TS.note, C_YELLOW); }
+    else if (riderPowerPct < 100) { setTextF(TS.note, "RIDER %s HAS %u%% POWER: TESTS NEED A 100%% RIDER", riderName[riderCur], (unsigned)riderPowerPct); setTextCol(TS.note, C_YELLOW); }
+    else { setText(TS.note, "STAND x8: REAR WHEEL OFF THE GROUND\nGND / ANGLE: RIDER ON, ONE RUN PER TAP\nLEAVING THIS PAGE STOPS A TEST"); setTextCol(TS.note, C_GRAY); }
 }
 
 // ============================================================================
@@ -1968,15 +2014,7 @@ static void updateWheelie(float pitch, bool isZeroing) {
     styleBtn(W.mode, hold ? C_CYAN : C_BTN, C_CYAN, hold ? C_INK : C_CYAN, hold ? "HOLD" : "LIMIT");
     {   char hb[10]; fmtAngle(hb, sizeof(hb), holdTargetDeg); setText(W.holdVal, hb); }
     setHidden(W.holdLbl, !hold); setHidden(W.holdVal, !hold); setHidden(W.hMinus.box, !hold); setHidden(W.hPlus.box, !hold);
-    setHidden(W.test.box, hold || obs); setHidden(W.autoT.box, hold || obs); setHidden(W.gCoast.box, hold || obs); setHidden(W.gBrake.box, hold || obs); setHidden(W.gAngle.box, hold || obs);
-    {   static char tb[24]; snprintf(tb, sizeof(tb), "%u RPM\nGND %u MPH", (unsigned)standSelRpmGet(), (unsigned)standSelGndMphGet());
-        styleBtn(W.test, C_BTN, C_YELLOW, C_YELLOW, tb);
-        bool ar = standAutoRunning(); uint8_t gm = standAutoGround();
-        bool st = ar && !gm;
-        styleBtn(W.autoT, st ? C_ORANGE : C_BTN, C_ORANGE, st ? C_INK : C_ORANGE, st ? "STOP" : "STAND x8");
-        styleBtn(W.gCoast, gm == 1 ? C_LIME : C_BTN, C_LIME, gm == 1 ? C_INK : C_LIME, gm == 1 ? "STOP" : "GND REGEN");
-        styleBtn(W.gBrake, gm == 2 ? C_RED : C_BTN, C_RED, gm == 2 ? C_INK : C_RED, gm == 2 ? "STOP" : "GND EASE");
-        styleBtn(W.gAngle, gm == 3 ? C_CYAN : C_BTN, C_CYAN, gm == 3 ? C_INK : C_CYAN, gm == 3 ? "STOP" : "ANGLE TEST"); }
+    (void)obs;
     if (govOffline) { setText(W.stat, "GOV OFFLINE!"); setTextCol(W.stat, C_RED); }
     else if (standAutoRunning() && standAutoGround() == 3) { setTextF(W.stat, "ANGLE %s", standAutoPhase()); setTextCol(W.stat, C_ORANGE); }
     else if (standAutoRunning() && standAutoGround()) { setTextF(W.stat, "GND %s %s", standAutoGround() == 2 ? "EASE" : "REGEN", standAutoPhase()); setTextCol(W.stat, C_ORANGE); }
@@ -2420,6 +2458,7 @@ void uiInit() {
     buildProfiles();
     buildKeyboard();
     buildRiders();
+    buildTests();
     buildPopup();      // above screens, below toast/touch ring
     buildOverlay();
 }
@@ -2464,6 +2503,7 @@ void uiUpdate(float relativePitch, float holdSecs, bool isZeroing) {
         case WIN_PROFILES:    updateProfiles(); break;
         case WIN_KEYBOARD:    updateKeyboard(); break;
         case WIN_RIDERS:      updateRiders(); break;
+        case WIN_TESTS:       updateTests(relativePitch); break;
         case WIN_DASHBOARD:
         default:              updateDashboard(relativePitch, isZeroing); break;
     }

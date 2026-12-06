@@ -50,6 +50,7 @@ enum ActiveWindow {
     WIN_PROFILES,         // v1.3 parameter profiles: ORIGINAL, DASH DEFAULTS, saved profiles
     WIN_KEYBOARD,         // v1.3 on-screen keyboard (profile names)
     WIN_RIDERS,           // rider profiles: name, max power (dash throttle cap), own governor settings
+    WIN_TESTS,            // stand / ground / ANGLE TEST buttons (opened from the GOVERNOR page)
     WIN_COUNT
 };
 
